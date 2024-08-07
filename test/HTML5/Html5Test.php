@@ -561,6 +561,9 @@ class Html5Test extends TestCase
 
         $res = $this->cycleFragment('<style>div>div>div</style>');
         $this->assertMatchesRegularExpression('|div>div>div|', $res);
+
+        $res = $this->cycleFragment('<p>There is a less-than character after this word < is it rendered?</p>');
+        $this->assertMatchesRegularExpression('|<p>There is a less-than character after this word &lt; is it rendered\\?</p>|', $res);
     }
 
     public function testXmpIsRawText()

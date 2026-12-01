@@ -219,7 +219,7 @@ class Elements
         'applet' => 0,
         'marquee' => 0,
         'isindex' => 8, // VOID_TAG
-        'xmp' => 20, // AUTOCLOSE_P | VOID_TAG | RAW_TEXT
+        'xmp' => 18, // AUTOCLOSE_P | RAW_TEXT
         'noembed' => 2, // RAW_TEXT
         );
 

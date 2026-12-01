@@ -362,6 +362,8 @@ class ElementsTest extends TestCase
         $this->assertFalse(Elements::isA('scriptypoo', Elements::KNOWN_ELEMENT));
         $this->assertTrue(Elements::isA('script', Elements::TEXT_RAW));
         $this->assertFalse(Elements::isA('script', Elements::TEXT_RCDATA));
+        $this->assertTrue(Elements::isA('xmp', Elements::TEXT_RAW));
+        $this->assertFalse(Elements::isA('xmp', Elements::TEXT_RCDATA));
 
         $voidElements = array(
             'area',

@@ -21,6 +21,23 @@ class CharacterReferenceTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertNull(CharacterReference::lookupName('StinkyCheese'));
     }
 
+    public function testLookupNameDoesNotTruncateLegacyNames()
+    {
+        $this->assertEquals('≖', CharacterReference::lookupName('ecir'));
+        $this->assertEquals('ê', CharacterReference::lookupName('ecirc'));
+        $this->assertEquals('⊚', CharacterReference::lookupName('ocir'));
+        $this->assertEquals('ô', CharacterReference::lookupName('ocirc'));
+        $this->assertEquals('⩝', CharacterReference::lookupName('ord'));
+        $this->assertEquals('º', CharacterReference::lookupName('ordm'));
+        $this->assertEquals('∥', CharacterReference::lookupName('par'));
+        $this->assertEquals('¶', CharacterReference::lookupName('para'));
+        $this->assertEquals('⊃', CharacterReference::lookupName('sup'));
+        $this->assertEquals('³', CharacterReference::lookupName('sup3'));
+
+        $this->assertNull(CharacterReference::lookupName('Aacut'));
+        $this->assertNull(CharacterReference::lookupName('am'));
+    }
+
     public function testLookupHex()
     {
         $this->assertEquals('<', CharacterReference::lookupHex('3c'));

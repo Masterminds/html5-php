@@ -11,6 +11,10 @@ $json = json_decode($payload);
 
 $table = array();
 foreach ($json as $name => $obj) {
+    // Legacy names without the trailing ";" are listed again with it; keep only the latter.
+    if (';' !== substr($name, -1)) {
+        continue;
+    }
     $sname = substr($name, 1, -1);
     $table[$sname] = $obj->characters;
 }

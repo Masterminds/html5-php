@@ -683,6 +683,16 @@ class Tokenizer
             return true;
         }
 
+        // <!--->. Abruptly closed empty comment, handled like <!-->.
+        if ('-' == $tok && '>' == $this->scanner->peek()) {
+            // Parse error. Emit an empty comment token.
+            $this->parseError("Expected comment data, got '->'");
+            $this->events->comment('');
+            $this->scanner->consume(2);
+
+            return true;
+        }
+
         // Replace NULL with the replacement char.
         if ("\0" == $tok) {
             $tok = UTF8Utils::FFFD;

@@ -216,6 +216,7 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
 
         $fail = array(
             '<!-->' => '',
+            '<!--->' => '',
             '<!--Hello' => 'Hello',
             "<!--\0Hello" => UTF8Utils::FFFD . 'Hello',
             '<!--' => '',
@@ -227,6 +228,12 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
             $this->assertEventError($events->get(0));
             $this->assertEventEquals('comment', $expected, $events->get(1));
         }
+
+        // An abruptly closed empty comment does not swallow the text after it.
+        $events = $this->parse('<!--->Hello');
+        $this->assertEventError($events->get(0));
+        $this->assertEventEquals('comment', '', $events->get(1));
+        $this->assertEventEquals('text', 'Hello', $events->get(2));
     }
 
     public function testCDATASection()

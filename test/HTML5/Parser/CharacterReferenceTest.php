@@ -41,4 +41,21 @@ class CharacterReferenceTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertEquals('Σ', CharacterReference::lookupDecimal(931));
         $this->assertEquals('Σ', CharacterReference::lookupDecimal('0931'));
     }
+
+    public function testLookupNumericAppliesReplacementRules()
+    {
+        $this->assertEquals('€', CharacterReference::lookupDecimal(128));
+        $this->assertEquals('€', CharacterReference::lookupHex('80'));
+        $this->assertEquals('Ÿ', CharacterReference::lookupHex('9F'));
+        $this->assertEquals("\u{81}", CharacterReference::lookupHex('81'));
+
+        $this->assertEquals("\u{30000}", CharacterReference::lookupHex('30000'));
+        $this->assertEquals("\u{10FFFF}", CharacterReference::lookupHex('10FFFF'));
+
+        $this->assertEquals("\u{FFFD}", CharacterReference::lookupDecimal(0));
+        $this->assertEquals("\u{FFFD}", CharacterReference::lookupHex('D800'));
+        $this->assertEquals("\u{FFFD}", CharacterReference::lookupHex('110000'));
+        $this->assertEquals("\u{FFFD}", CharacterReference::lookupDecimal('99999999999999999999'));
+        $this->assertEquals("\u{FFFD}", CharacterReference::lookupHex('FFFFFFFFFFFFFFFFFFFF'));
+    }
 }

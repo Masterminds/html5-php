@@ -162,6 +162,27 @@ class DOMTreeBuilder implements EventHandler
 
     protected $errors = array();
 
+    /**
+     * The number of open elements per tag name, from $openTagsFrom up to the root.
+     *
+     * Elements opened below $openTagsFrom are counted by autoclose() when needed.
+     *
+     * @var array<string, int>
+     */
+    private $openTags = array();
+
+    /**
+     * Whether each open AUTOCLOSE_P element is a <p>, from the root down to $openTagsFrom.
+     *
+     * @var bool[]
+     */
+    private $openAutocloseP = array();
+
+    /**
+     * @var \DOMNode|null
+     */
+    private $openTagsFrom;
+
     public function __construct($isFragment = false, array $options = array())
     {
         $this->options = $options;
@@ -446,6 +467,7 @@ class DOMTreeBuilder implements EventHandler
             }
         }
 
+        $parent = $this->current;
         if ($this->frag !== $this->current && $this->rules->hasRules($name)) {
             // Some elements have special processing rules. Handle those separately.
             $this->current = $this->rules->evaluate($ele, $this->current);
@@ -463,6 +485,12 @@ class DOMTreeBuilder implements EventHandler
             if (Elements::isHtml5Element($name)) {
                 $selfClosing = false;
             }
+        }
+
+        if ($parent === $this->openTagsFrom && $ele->parentNode !== $parent) {
+            // TreeBuildingRules closed $parent
+            $this->forgetOpenTag($parent->tagName);
+            $this->openTagsFrom = $ele->parentNode;
         }
 
         // This is sort of a last-ditch attempt to correct for cases where no head/body
@@ -626,6 +654,8 @@ class DOMTreeBuilder implements EventHandler
             if (!empty($res)) {
                 $this->current = $res;
             }
+            $this->openTags = $this->openAutocloseP = array();
+            $this->openTagsFrom = null;
 
             return;
         }
@@ -670,33 +700,87 @@ class DOMTreeBuilder implements EventHandler
      */
     protected function autoclose($tagName)
     {
+        // Look for $tagName among the elements opened since the last call,
+        // and count them on the way.
         $working = $this->current;
-        do {
-            if (XML_ELEMENT_NODE !== $working->nodeType) {
+        $opened = array();
+        $blocked = false;
+        while ($working !== $this->openTagsFrom) {
+            if (!$working instanceof \DOMElement) {
+                // On the first call, or when the DOM changed, count all open elements again
+                $this->openTags = $this->openAutocloseP = array();
+                break;
+            }
+            $name = $working->tagName;
+            if (!$blocked) {
+                if ($name === $tagName) {
+                    $this->current = $working->parentNode;
+
+                    return true;
+                }
+                // Same stop as below when looking for a <p>, but keep counting
+                $blocked = 'p' === $tagName && $working !== $this->current && Elements::isA($name, Elements::AUTOCLOSE_P);
+            }
+            $opened[] = $name;
+            $working = $working->parentNode;
+        }
+        for ($i = count($opened) - 1; $i >= 0; --$i) {
+            $this->rememberOpenTag($opened[$i]);
+        }
+        $this->openTagsFrom = $this->current;
+
+        // Use the counts to return early when no open element matches.
+        // Walking up to the root every time is quadratic on deeply nested markup.
+        if ($blocked || empty($this->openTags[$tagName])) {
+            return false;
+        }
+
+        // Stop at an ancestor whose own insertion would already have closed
+        // any open <p>. Inserting an AUTOCLOSE_P element calls autoclose('p'),
+        // which moves the insertion point above the <p>, so no <p> can still
+        // be open further up. Elements that are BLOCK_TAG but not AUTOCLOSE_P
+        // (table, address, canvas, dd, hr, noscript, output, tfoot) are NOT
+        // boundaries, because they nest inside a <p> without closing it.
+        if ('p' === $tagName && 'p' !== $this->current->tagName) {
+            // The closest AUTOCLOSE_P ancestor, the current node excepted
+            $i = count($this->openAutocloseP) - (Elements::isA($this->current->tagName, Elements::AUTOCLOSE_P) ? 2 : 1);
+            if (empty($this->openAutocloseP[$i])) {
                 return false;
             }
-            if ($working->tagName === $tagName) {
+        }
+
+        for ($working = $this->current; $working instanceof \DOMElement; $working = $working->parentNode) {
+            $name = $working->tagName;
+            $this->forgetOpenTag($name);
+            if ($name === $tagName) {
                 $this->current = $working->parentNode;
+                $this->openTagsFrom = $this->current;
 
                 return true;
             }
+        }
 
-            // Stop at an ancestor whose own insertion would already have closed
-            // any open <p>. Inserting an AUTOCLOSE_P element calls autoclose('p'),
-            // which moves the insertion point above the <p>, so no <p> can still
-            // be open further up. Without this the walk runs to the document root
-            // on every block-level start tag, making deeply nested markup
-            // quadratic. Elements that are BLOCK_TAG but not AUTOCLOSE_P (table,
-            // address, canvas, dd, hr, noscript, output, tfoot) are NOT boundaries,
-            // because they nest inside a <p> without closing it.
-            if ('p' === $tagName
-                && $working !== $this->current
-                && Elements::isA($working->tagName, Elements::AUTOCLOSE_P)) {
-                return false;
-            }
-        } while ($working = $working->parentNode);
+        // Only reached when the DOM changed behind our back
+        $this->openTags = $this->openAutocloseP = array();
+        $this->openTagsFrom = null;
 
         return false;
+    }
+
+    private function rememberOpenTag($name)
+    {
+        $this->openTags[$name] = isset($this->openTags[$name]) ? $this->openTags[$name] + 1 : 1;
+        if (Elements::isA($name, Elements::AUTOCLOSE_P)) {
+            $this->openAutocloseP[] = 'p' === $name;
+        }
+    }
+
+    private function forgetOpenTag($name)
+    {
+        --$this->openTags[$name];
+        if (Elements::isA($name, Elements::AUTOCLOSE_P)) {
+            array_pop($this->openAutocloseP);
+        }
     }
 
     /**

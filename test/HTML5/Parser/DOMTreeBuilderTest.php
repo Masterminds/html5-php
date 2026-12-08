@@ -506,6 +506,29 @@ class DOMTreeBuilderTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertEquals('figure', $p->nextSibling->tagName);
     }
 
+    /**
+     * @dataProvider provideTagsAfterDeepNesting
+     */
+    public function testTagsAfterDeepNestingAreNotQuadratic($html)
+    {
+        $start = microtime(true);
+        $this->parseFragment($html);
+
+        $this->assertLessThan(0.5, microtime(true) - $start);
+    }
+
+    public static function provideTagsAfterDeepNesting()
+    {
+        $b = str_repeat('<b>', 5000);
+
+        yield 'unmatched end tags' => array($b . str_repeat('</i>', 1250));
+        yield 'unmatched p end tags' => array($b . str_repeat('</p>', 1250));
+        yield 'block start tags' => array($b . str_repeat('<div></div>', 450));
+        yield 'p start tags' => array($b . str_repeat('<p>', 1250));
+        yield 'li siblings' => array($b . str_repeat('<li></i>', 1250));
+        yield 'p opened in head' => array('<html><head><p><nav>' . $b . str_repeat('</p>', 1250));
+    }
+
     public function testAutocloseLI()
     {
         $html = '<!doctype html>

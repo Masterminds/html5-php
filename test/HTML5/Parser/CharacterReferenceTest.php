@@ -21,6 +21,20 @@ class CharacterReferenceTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertNull(CharacterReference::lookupName('StinkyCheese'));
     }
 
+    public function testIsLegacyName()
+    {
+        // names the WHATWG standard defines without a trailing semicolon
+        $this->assertTrue(CharacterReference::isLegacyName('amp'));
+        $this->assertTrue(CharacterReference::isLegacyName('copy'));
+        $this->assertTrue(CharacterReference::isLegacyName('not'));
+        $this->assertTrue(CharacterReference::isLegacyName('AMP'));
+
+        // semicolon-only names are not legacy
+        $this->assertFalse(CharacterReference::isLegacyName('ecir'));
+        $this->assertFalse(CharacterReference::isLegacyName('notin'));
+        $this->assertFalse(CharacterReference::isLegacyName('StinkyCheese'));
+    }
+
     public function testLookupNameDoesNotTruncateLegacyNames()
     {
         $this->assertEquals('≖', CharacterReference::lookupName('ecir'));

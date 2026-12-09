@@ -1170,43 +1170,89 @@ class Tokenizer
                 }
                 $entity = CharacterReference::lookupDecimal($numeric);
             }
+
+            // A missing semicolon after a numeric character reference is a
+            // parse error, but the reference is still consumed.
+            if (';' === $this->scanner->current()) {
+                $this->scanner->consume();
+            } else {
+                $this->parseError('Expected trailing ; after numeric character reference, got %s', $this->scanner->current());
+            }
+
+            return $entity;
         } elseif ('=' === $tok && $inAttribute) {
             return '&';
-        } else { // String entity.
-            // Attempt to consume a string up to a ';'.
-            // [a-zA-Z0-9]+;
-            $cname = $this->scanner->getAsciiAlphaNum();
-            $entity = CharacterReference::lookupName($cname);
+        }
 
-            // When no entity is found provide the name of the unmatched string
-            // and continue on as the & is not part of an entity. The & will
-            // be converted to &amp; elsewhere.
-            if (null === $entity) {
-                if (!$inAttribute || '' === $cname) {
-                    $this->parseError("No match in entity table for '%s'", $cname);
-                }
-                $this->scanner->unconsume($this->scanner->position() - $start);
+        // Named character reference.
+        //
+        // The longest possible match wins: a reference either ends at a
+        // semicolon or, for the legacy names the standard defines without
+        // one, anywhere in the input.
+        $cname = $this->scanner->getAsciiAlphaNum();
+        $cnameLen = strlen($cname);
+        $semiAfterRun = ';' === $this->scanner->current();
+        $entity = null;
+        $matchLen = 0;
+        $withSemi = false;
 
-                return '&';
+        for ($len = $cnameLen; $len > 0; --$len) {
+            $candidate = substr($cname, 0, $len);
+            $found = CharacterReference::lookupName($candidate);
+            if (null === $found) {
+                continue;
+            }
+
+            // The semicolon can only be part of the match when the candidate
+            // extends over the whole consumed name, since the characters in
+            // between are alphanumerics and never ';'.
+            $candidateWithSemi = $len === $cnameLen && $semiAfterRun;
+            if ($candidateWithSemi || CharacterReference::isLegacyName($candidate)) {
+                $entity = $found;
+                $matchLen = $len;
+                $withSemi = $candidateWithSemi;
+
+                break;
             }
         }
 
-        // The scanner has advanced the cursor for us.
-        $tok = $this->scanner->current();
+        // When no entity is found provide the name of the unmatched string
+        // and continue on as the & is not part of an entity. The & will
+        // be converted to &amp; elsewhere.
+        if (null === $entity) {
+            if (!$inAttribute || '' === $cname) {
+                $this->parseError("No match in entity table for '%s'", $cname);
+            }
+            $this->scanner->unconsume($this->scanner->position() - $start);
 
-        // We have an entity. We're done here.
-        if (';' === $tok) {
+            return '&';
+        }
+
+        // Put back the part of the consumed name that is not part of the match.
+        $this->scanner->unconsume($cnameLen - $matchLen);
+
+        if ($withSemi) {
             $this->scanner->consume();
 
             return $entity;
         }
 
-        // Failing to match ; means unconsume the entire string.
-        $this->scanner->unconsume($this->scanner->position() - $start);
+        if ($inAttribute) {
+            $next = $this->scanner->current();
 
-        $this->parseError('Expected &ENTITY;, got &ENTITY%s (no trailing ;) ', $tok);
+            // For historical reasons a named reference without a semicolon is
+            // not consumed in attribute values when an alphanumeric or '='
+            // follows it.
+            if ('=' === $next || (is_string($next) && ctype_alnum($next))) {
+                $this->scanner->unconsume($matchLen);
 
-        return '&';
+                return '&';
+            }
+        }
+
+        $this->parseError('Named character reference &%s is missing a trailing ;', substr($cname, 0, $matchLen));
+
+        return $entity;
     }
 
     /**

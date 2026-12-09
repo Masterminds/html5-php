@@ -190,6 +190,7 @@ class DOMTreeBuilderTest extends \Masterminds\HTML5\Tests\TestCase
         $fragment = $this->parseFragment('x&copy=1');
         $this->assertSame('x©=1', $fragment->textContent);
     }
+
     public function testStrangeCapitalization()
     {
         $html = '<!doctype html>

@@ -106,7 +106,6 @@ class CharacterReference
         return in_array($name, static::$legacy_names, true);
     }
 
-
     /**
      * Given a decimal number, return the UTF-8 character.
      *

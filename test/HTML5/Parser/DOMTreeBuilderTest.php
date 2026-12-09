@@ -140,6 +140,7 @@ class DOMTreeBuilderTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertSame('&#', $fragment->textContent);
         $this->assertEquals('Line 1, Col 2: Expected &#DEC; &#HEX;, got EOF', $this->errors[0]);
     }
+
     public function testNumericCharacterReferenceWithoutSemicolon()
     {
         // a missing semicolon is a parse error, but the reference is

@@ -83,10 +83,13 @@ class UTF8Utils
         // application executing this library so we store the value, change it
         // to our needs, and then change it back when we are done. This feels
         // a little excessive and it would be great if there was a better way.
-        $save = mb_substitute_character();
-        mb_substitute_character(0xFFFD);
-        $data = mb_convert_encoding($data, 'UTF-8', $encoding);
-        mb_substitute_character($save);
+        // Valid UTF-8 does not change when converted to UTF-8, so skip the conversion.
+        if ('UTF-8' !== $encoding || !is_string($data) || 1 !== preg_match('//u', $data)) {
+            $save = mb_substitute_character();
+            mb_substitute_character(0xFFFD);
+            $data = mb_convert_encoding($data, 'UTF-8', $encoding);
+            mb_substitute_character($save);
+        }
 
         /*
          * One leading U+FEFF BYTE ORDER MARK character must be ignored if any are present.

@@ -359,7 +359,8 @@ class Tokenizer
             return $this->bogusComment('</');
         }
 
-        $name = $this->scanner->charsUntil("\n\f \t>");
+        // A "/" ends the tag name, as in a start tag: "</br/>" closes "br".
+        $name = $this->scanner->charsUntil("\n\f \t/>");
         $name = self::CONFORMANT_XML === $this->mode ? $name : strtolower($name);
         // Trash whitespace.
         $this->scanner->whitespace();

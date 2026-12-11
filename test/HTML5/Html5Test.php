@@ -412,6 +412,12 @@ class Html5Test extends TestCase
         $this->assertMatchesRegularExpression('|<mi>y</mi>|', $html);
     }
 
+    public function testEndTagWithSolidus()
+    {
+        $dom = $this->html5->loadHTMLFragment('<div><span>x</span/>y</div>');
+        $this->assertSame('<div><span>x</span>y</div>', $this->html5->saveHTML($dom));
+    }
+
     public function testUnknownElements()
     {
         // The : should not have special handling accourding to section 2.9 of the

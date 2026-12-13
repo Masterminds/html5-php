@@ -600,4 +600,33 @@ class Html5Test extends TestCase
         $doc = $this->html5->loadHTMLFragment($html);
         $this->assertSame($expected, $this->html5->saveHTML($doc));
     }
+
+    /**
+     * @dataProvider provideFirstNewline
+     */
+    public function testFirstNewline($html, $expectedText, $expectedHtml)
+    {
+        $fragment = $this->html5->loadHTMLFragment($html);
+
+        $this->assertSame($expectedText, $fragment->firstChild->textContent);
+        $this->assertSame($expectedHtml, $this->html5->saveHTML($fragment));
+
+        // It doesn't change when it's parsed again
+        $fragment = $this->html5->loadHTMLFragment($expectedHtml);
+        $this->assertSame($expectedText, $fragment->firstChild->textContent);
+    }
+
+    public static function provideFirstNewline()
+    {
+        return array(
+            'textarea' => array("<textarea>\nfoo\n</textarea>", "foo\n", "<textarea>foo\n</textarea>"),
+            'pre' => array("<pre>\r\nfoo</pre>", 'foo', '<pre>foo</pre>'),
+            'listing' => array("<listing>\nfoo</listing>", 'foo', '<listing>foo</listing>'),
+            'only a newline' => array("<textarea>\n</textarea>", '', '<textarea></textarea>'),
+            'more newlines' => array("<textarea>\n\nfoo</textarea>", "\nfoo", "<textarea>\n\nfoo</textarea>"),
+            'newline in a child' => array("<pre><b>\nfoo</b></pre>", "\nfoo", "<pre><b>\nfoo</b></pre>"),
+            'newline after a child' => array("<pre><b>foo</b>\n</pre>", "foo\n", "<pre><b>foo</b>\n</pre>"),
+            'other elements' => array("<div>\nfoo</div>", "\nfoo", "<div>\nfoo</div>"),
+        );
+    }
 }

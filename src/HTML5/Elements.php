@@ -71,6 +71,12 @@ class Elements
      */
     const BLOCK_ONLY_INLINE = 128;
 
+    // From 13.1.2: "pre", "listing", "textarea"
+    /**
+     * Indicates that a newline immediately after the start tag is not part of the content.
+     */
+    const IGNORE_FIRST_NEWLINE = 256;
+
     /**
      * Elements with optional end tags that cause auto-closing of previous and parent tags,
      * as example most of the table related tags, see https://www.w3.org/TR/html401/struct/tables.html
@@ -170,7 +176,7 @@ class Elements
         'output' => 65, // NORMAL | BLOCK_TAG
         'p' => 209, // NORMAL | AUTOCLOSE_P | BLOCK_TAG | BLOCK_ONLY_INLINE
         'param' => 9, // NORMAL | VOID_TAG
-        'pre' => 81, // NORMAL | AUTOCLOSE_P | BLOCK_TAG
+        'pre' => 337, // NORMAL | AUTOCLOSE_P | BLOCK_TAG | IGNORE_FIRST_NEWLINE
         'progress' => 1,
         'q' => 1,
         'rp' => 1,
@@ -192,7 +198,7 @@ class Elements
         'table' => 65, // NORMAL | BLOCK_TAG
         'tbody' => 1,
         'td' => 1,
-        'textarea' => 5, // NORMAL | TEXT_RCDATA
+        'textarea' => 261, // NORMAL | TEXT_RCDATA | IGNORE_FIRST_NEWLINE
         'tfoot' => 65, // NORMAL | BLOCK_TAG
         'th' => 1,
         'thead' => 1,
@@ -214,7 +220,7 @@ class Elements
         'frameset' => 1,
         'center' => 16,
         'dir' => 16,
-        'listing' => 16, // AUTOCLOSE_P
+        'listing' => 272, // AUTOCLOSE_P | IGNORE_FIRST_NEWLINE
         'plaintext' => 48, // AUTOCLOSE_P | TEXT_PLAINTEXT
         'applet' => 0,
         'marquee' => 0,

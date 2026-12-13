@@ -169,19 +169,16 @@ class DOMTreeBuilder implements EventHandler
      *
      * @var array<string, int>
      */
-    private $openTags = array();
+    private array $openTags = array();
 
     /**
      * Whether each open AUTOCLOSE_P element is a <p>, from the root down to $openTagsFrom.
      *
      * @var bool[]
      */
-    private $openAutocloseP = array();
+    private array $openAutocloseP = array();
 
-    /**
-     * @var \DOMNode|null
-     */
-    private $openTagsFrom;
+    private ?\DOMNode $openTagsFrom = null;
 
     public function __construct($isFragment = false, array $options = array())
     {
@@ -776,7 +773,7 @@ class DOMTreeBuilder implements EventHandler
         return false;
     }
 
-    private function rememberOpenTag($name)
+    private function rememberOpenTag(string $name): void
     {
         $this->openTags[$name] = isset($this->openTags[$name]) ? $this->openTags[$name] + 1 : 1;
         if (Elements::isA($name, Elements::AUTOCLOSE_P)) {
@@ -784,7 +781,7 @@ class DOMTreeBuilder implements EventHandler
         }
     }
 
-    private function forgetOpenTag($name)
+    private function forgetOpenTag(string $name): void
     {
         --$this->openTags[$name];
         if (Elements::isA($name, Elements::AUTOCLOSE_P)) {

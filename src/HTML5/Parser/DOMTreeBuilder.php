@@ -615,6 +615,15 @@ class DOMTreeBuilder implements EventHandler
 
             return;
         }
+
+        // A newline right after a <pre>, <listing> or <textarea> tag only makes the markup easier to read.
+        if ("\n" === substr($data, 0, 1) && $this->insertMode < static::IM_IN_SVG
+            && $this->current instanceof \DOMElement && !$this->current->hasChildNodes()
+            && Elements::isA($this->current->tagName, Elements::IGNORE_FIRST_NEWLINE)
+        ) {
+            $data = substr($data, 1);
+        }
+
         // fprintf(STDOUT, "Appending text %s.", $data);
         $node = $this->doc->createTextNode($data);
         $this->current->appendChild($node);

@@ -231,6 +231,13 @@ class OutputRules implements RulesInterface
                 }
             }
         } else {
+            // The parser ignores the first newline in these elements, so write another one to keep the one in the content.
+            if (static::IM_IN_HTML === $this->outputMode && Elements::isA($name, Elements::IGNORE_FIRST_NEWLINE)
+                && $ele->firstChild instanceof \DOMText && "\n" === substr($ele->firstChild->data, 0, 1)
+            ) {
+                $this->wr("\n");
+            }
+
             // Handle children.
             if ($ele->hasChildNodes()) {
                 $this->traverser->children($ele->childNodes);

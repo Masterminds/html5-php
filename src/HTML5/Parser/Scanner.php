@@ -16,17 +16,17 @@ class Scanner
     /**
      * The string data we're parsing.
      */
-    private $data;
+    private string $data;
 
     /**
      * The current integer byte position we are in $data.
      */
-    private $char;
+    private int $char;
 
     /**
      * Length of $data; when $char === $data, we are at the end-of-file.
      */
-    private $EOF;
+    private int $EOF;
 
     /**
      * Cached byte offset, line and column of the last position lookup.
@@ -34,9 +34,9 @@ class Scanner
      * Lets currentLine() and columnOffset() advance from the previous lookup
      * instead of rescanning the input from the start for every parse error.
      */
-    private $posChar = 0;
-    private $posLine = 1;
-    private $posColumn = 0;
+    private int $posChar = 0;
+    private int $posLine = 1;
+    private int $posColumn = 0;
 
     /**
      * Parse errors.
@@ -263,10 +263,8 @@ class Scanner
 
     /**
      * Move the cached line/column forward to the given byte offset.
-     *
-     * @param int $offset
      */
-    private function advancePosition($offset)
+    private function advancePosition(int $offset): void
     {
         if ($offset < $this->posChar) {
             $this->posChar = 0;
@@ -350,12 +348,8 @@ class Scanner
 
     /**
      * Replace linefeed characters according to the spec.
-     *
-     * @param $data
-     *
-     * @return string
      */
-    private function replaceLinefeeds($data)
+    private function replaceLinefeeds(string $data): string
     {
         /*
          * U+000D CARRIAGE RETURN (CR) characters and U+000A LINE FEED (LF) characters are treated specially.
@@ -387,7 +381,7 @@ class Scanner
      * @return mixed Index or false if no match is found. You should use strong
      *               equality when checking the result, since index could be 0.
      */
-    private function doCharsUntil($bytes, $max = null)
+    private function doCharsUntil($bytes, ?int $max = null)
     {
         if ($this->char >= $this->EOF) {
             return false;
@@ -418,7 +412,7 @@ class Scanner
      *
      * @return string
      */
-    private function doCharsWhile($bytes, $max = null)
+    private function doCharsWhile($bytes, ?int $max = null)
     {
         if ($this->char >= $this->EOF) {
             return false;

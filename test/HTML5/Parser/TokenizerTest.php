@@ -165,6 +165,10 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
             '</a <b <c>' => 'a',
             '</a is the loneliest letter>' => 'a',
             '</a' => 'a',
+            // A "/" ends the tag name.
+            '</br/>' => 'br',
+            '</a/b>' => 'a',
+            '</a/ >' => 'a',
         );
         foreach ($fail as $test => $result) {
             $events = $this->parse($test);

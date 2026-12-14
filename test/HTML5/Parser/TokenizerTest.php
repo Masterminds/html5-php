@@ -220,7 +220,16 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
             '<!--Hello' => 'Hello',
             "<!--\0Hello" => UTF8Utils::FFFD . 'Hello',
             '<!--' => '',
-            '<!--<!--' => '<!--',
+            // At the end of the input, a "-", "--" or "--!" that could have started "-->" is not part of the comment.
+            '<!--<!--' => '<!',
+            '<!-- -' => ' ',
+            '<!-- --' => ' ',
+            '<!-- a --!' => ' a ',
+            '<!---' => '',
+            '<!----' => '',
+            '<!---- -' => '-- ',
+            '<!-- a -x-' => ' a -x',
+            '<!-- a --!x' => ' a --!x',
         );
         foreach ($fail as $test => $expected) {
             $events = $this->parse($test);

@@ -124,24 +124,27 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
 
     public function testBogusComment()
     {
+        // The comment is the text after "</", "<!" or "<" up to the next ">".
         $bogus = array(
-            '</+this is a bogus comment. +>',
-            '<!+this is a bogus comment. !>',
-            '<!D OCTYPE foo bar>',
-            '<!DOCTYEP foo bar>',
-            '<![CADATA[ TEST ]]>',
-            '<![CDATA Hello ]]>',
-            '<![CDATA[ Hello [[>',
-            '<!CDATA[[ test ]]>',
-            '<![CDATA[',
-            '<![CDATA[hellooooo hello',
-            '<? Hello World ?>',
-            '<? Hello World',
+            '</+this is a bogus comment. +>' => '+this is a bogus comment. +',
+            '<!+this is a bogus comment. !>' => '+this is a bogus comment. !',
+            '<!D OCTYPE foo bar>' => 'D OCTYPE foo bar',
+            '<!DOCTYEP foo bar>' => 'DOCTYEP foo bar',
+            '<![CADATA[ TEST ]]>' => '[CADATA[ TEST ]]',
+            '<![CDATA Hello ]]>' => '[CDATA Hello ]]',
+            '<![CDATA[ Hello [[>' => '[CDATA[ Hello [[>',
+            '<!CDATA[[ test ]]>' => 'CDATA[[ test ]]',
+            '<![CDATA[' => '[CDATA[',
+            '<![CDATA[hellooooo hello' => '[CDATA[hellooooo hello',
+            '<? Hello World ?>' => '? Hello World ?',
+            '<? Hello World' => '? Hello World',
+            '<!DOC>' => 'DOC',
+            '<!-x' => '-x',
         );
-        foreach ($bogus as $str) {
+        foreach ($bogus as $str => $comment) {
             $events = $this->parse($str);
             $this->assertEventError($events->get(0));
-            $this->assertEventEquals('comment', $str, $events->get(1));
+            $this->assertEventEquals('comment', $comment, $events->get(1));
         }
     }
 
@@ -175,11 +178,16 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
             $this->assertEventEquals('endTag', $result, $events->get(1));
         }
 
+        // An end tag without a name is ignored.
+        $events = $this->parse('</>');
+        $this->assertEquals(2, $events->depth());
+        $this->assertEventError($events->get(0));
+        $this->assertEventEquals('eof', null, $events->get(1));
+
         // BogoComments
         $comments = array(
-            '</>' => '</>',
-            '</ >' => '</ >',
-            '</ a>' => '</ a>',
+            '</ >' => ' ',
+            '</ a>' => ' a',
         );
         foreach ($comments as $test => $result) {
             $events = $this->parse($test);

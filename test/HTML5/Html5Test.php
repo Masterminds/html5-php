@@ -595,8 +595,9 @@ class Html5Test extends TestCase
 
     public function testEndsWithSlash()
     {
+        // "</" at the end of the input is text, as in browsers
         $html = '<p>Visit <a href="http://example.com/">example.com</';
-        $expected = '<p>Visit <a href="http://example.com/">example.com</a></p>';
+        $expected = '<p>Visit <a href="http://example.com/">example.com&lt;/</a></p>';
         $doc = $this->html5->loadHTMLFragment($html);
         $this->assertSame($expected, $this->html5->saveHTML($doc));
     }

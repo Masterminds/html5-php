@@ -175,6 +175,18 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
             $this->assertEventEquals('endTag', $result, $events->get(1));
         }
 
+        // "</" at the end of the input is text.
+        $events = $this->parse('</');
+        $this->assertEventError($events->get(0));
+        $this->assertEventEquals('text', '</', $events->get(1));
+        $this->assertEventEquals('eof', null, $events->get(2));
+
+        $events = $this->parse('a</');
+        $this->assertEventEquals('text', 'a', $events->get(0));
+        $this->assertEventError($events->get(1));
+        $this->assertEventEquals('text', '</', $events->get(2));
+        $this->assertEventEquals('eof', null, $events->get(3));
+
         // BogoComments
         $comments = array(
             '</>' => '</>',

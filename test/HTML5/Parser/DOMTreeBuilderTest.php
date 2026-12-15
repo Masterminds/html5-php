@@ -206,6 +206,14 @@ class DOMTreeBuilderTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertEquals('test2', $doc->childNodes->item(1)->textContent);
     }
 
+    public function testDottedCustomElementName()
+    {
+        $doc = $this->parseFragment('<user-card.v2>one</user-card.v2><p>two</p>');
+
+        $this->assertSame('user-card.v2', $doc->firstChild->tagName);
+        $this->assertSame('p', $doc->firstChild->nextSibling->tagName);
+    }
+
     public function testElements()
     {
         $html = '<!DOCTYPE html><html><head><title></title></head><body></body></html>';

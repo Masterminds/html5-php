@@ -1146,7 +1146,7 @@ class Tokenizer
 
                 // Convert from hex code to char.
                 $hex = $this->scanner->getHex();
-                if (empty($hex)) {
+                if (false === $hex || '' === $hex) {
                     $this->parseError('Expected &#xHEX;, got &#x%s', $tok);
                     // We unconsume because we don't know what parser rules might
                     // be in effect for the remaining chars. For example. '&#>'
@@ -1162,9 +1162,9 @@ class Tokenizer
             else {
                 // Convert from decimal to char.
                 $numeric = $this->scanner->getNumeric();
-                if (false === $numeric) {
+                if (false === $numeric || '' === $numeric) {
                     $this->parseError('Expected &#DIGITS;, got &#%s', $tok);
-                    $this->scanner->unconsume(2);
+                    $this->scanner->unconsume($this->scanner->position() - $start);
 
                     return '&';
                 }

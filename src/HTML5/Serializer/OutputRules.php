@@ -511,7 +511,8 @@ class OutputRules implements RulesInterface
             return $this->escape($text, $attribute);
         }
 
-        return htmlentities($text, ENT_HTML5 | ENT_SUBSTITUTE | ENT_QUOTES, 'UTF-8', false);
+        // The text is already decoded, so an "&lt;" in it has to be read back as "&lt;" and not as "<".
+        return htmlentities($text, ENT_HTML5 | ENT_SUBSTITUTE | ENT_QUOTES, 'UTF-8');
     }
 
     /**

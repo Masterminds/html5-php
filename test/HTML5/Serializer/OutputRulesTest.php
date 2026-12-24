@@ -448,10 +448,23 @@ class OutputRulesTest extends \Masterminds\HTML5\Tests\TestCase
             ),
 
             array(
+                false,
+                '&lt; &amp;amp; &#60; &copy',
+                '&amp;lt; &amp;amp;amp; &amp;#60; &amp;copy',
+                '&amp;lt&semi; &amp;amp&semi;amp&semi; &amp;&num;60&semi; &amp;copy',
+            ),
+
+            array(
                 true,
                 '.+#\'',
                 '.+#\'',
                 '&period;&plus;&num;&apos;',
+            ),
+            array(
+                true,
+                '?a=1&lt;=2',
+                '?a=1&amp;lt;=2',
+                '&quest;a&equals;1&amp;lt&semi;&equals;2',
             ),
             array(
                 true,

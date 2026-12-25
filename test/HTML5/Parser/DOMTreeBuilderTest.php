@@ -133,6 +133,23 @@ class DOMTreeBuilderTest extends \Masterminds\HTML5\Tests\TestCase
         </html>', $doc->saveXML());
     }
 
+    public function testNumericEntityWithZeroOrNoDigits()
+    {
+        $replacement = "\xEF\xBF\xBD";
+        $cases = array(
+            '&#x0;' => $replacement,
+            '&#X0;' => $replacement,
+            'a&#x0;b' => 'a' . $replacement . 'b',
+            '&#;' => '&#;',
+            'a&#;b' => 'a&#;b',
+            '&#x;' => '&#x;',
+        );
+        foreach ($cases as $html => $text) {
+            $this->assertSame($text, $this->parseFragment($html)->textContent, $html);
+            $this->assertSame($text, $this->parseFragment('<span title="' . $html . '"></span>')->firstChild->getAttribute('title'), $html);
+        }
+    }
+
     public function testEntityAtEndOfFile()
     {
         $fragment = $this->parseFragment('&#');

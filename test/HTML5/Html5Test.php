@@ -714,4 +714,23 @@ class Html5Test extends TestCase
             ),
         );
     }
+
+    public function testLessThanSignInsideTagDoesNotOpenScript()
+    {
+        $cases = array(
+            '<a id="x" <script>alert(1)</script>>',
+            '<a<script>alert(1)</script>',
+            '<a x<script>alert(1)</script>',
+            '<a x <script>alert(1)</script>',
+            '<a x=<script>alert(1)</script>',
+            '<a/<script>alert(1)</script>',
+            '<svg><a <script>alert(1)</script></svg>',
+        );
+
+        foreach ($cases as $html) {
+            $doc = $this->html5->loadHTML($html);
+            $this->assertNotEmpty($this->html5->getErrors(), $html);
+            $this->assertEquals(0, $doc->getElementsByTagName('script')->length, $html);
+        }
+    }
 }

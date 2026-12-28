@@ -590,63 +590,85 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
         }
     }
 
-    public function testTagNotClosedAfterTagName()
+    public function testLessThanSignInTagName()
     {
+        // "<" does not end a tag name.
         $cases = array(
-            '<noscript<img>' => array(
-                'noscript',
-                'img',
-            ),
-            '<center<a>' => array(
-                'center',
-                'a',
-            ),
-            '<br<br>' => array(
-                'br',
-                'br',
-            ),
-            '<br...<a>' => array(
-                'br...',
-                'a',
-            ),
+            '<noscript<img>' => 'noscript<img',
+            '<center<a>' => 'center<a',
+            '<br<br>' => 'br<br',
+            '<br...<a>' => 'br...<a',
+            '<a<script>' => 'a<script',
+            '<div*<script>' => 'div',
         );
 
         foreach ($cases as $html => $expected) {
             $events = $this->parse($html);
             $this->assertEventError($events->get(0));
-            $this->assertEventEquals('startTag', $expected[0], $events->get(1));
-            $this->assertEventEquals('startTag', $expected[1], $events->get(2));
-            $this->assertEventEquals('eof', null, $events->get(3));
+            $startTag = $events->get($events->depth() - 2);
+            $this->assertEquals('startTag', $startTag['name'], $html);
+            $this->assertSame($expected, $startTag['data'][0], $html);
+            $this->assertEventEquals('eof', null, $events->get($events->depth() - 1));
         }
 
         $events = $this->parse('<span<>02</span>');
         $this->assertEventError($events->get(0));
-        $this->assertEventEquals('startTag', 'span', $events->get(1));
-        $this->assertEventError($events->get(2));
-        $this->assertEventEquals('text', '<>02', $events->get(3));
-        $this->assertEventEquals('endTag', 'span', $events->get(4));
-        $this->assertEventEquals('eof', null, $events->get(5));
+        $this->assertEventEquals('startTag', 'span<', $events->get(1));
+        $this->assertEventEquals('text', '02', $events->get(2));
+        $this->assertEventEquals('endTag', 'span', $events->get(3));
+        $this->assertEventEquals('eof', null, $events->get(4));
 
         $events = $this->parse('<p</p>');
         $this->assertEventError($events->get(0));
-        $this->assertEventEquals('startTag', 'p', $events->get(1));
-        $this->assertEventEquals('endTag', 'p', $events->get(2));
+        $this->assertEventError($events->get(1));
+        $this->assertEventEquals('startTag', array('p<', array('p' => null), false), $events->get(2));
         $this->assertEventEquals('eof', null, $events->get(3));
 
         $events = $this->parse('<strong><WordPress</strong>');
         $this->assertEventEquals('startTag', 'strong', $events->get(0));
         $this->assertEventError($events->get(1));
-        $this->assertEventEquals('startTag', 'wordpress', $events->get(2));
-        $this->assertEventEquals('endTag', 'strong', $events->get(3));
+        $this->assertEventError($events->get(2));
+        $this->assertEventEquals('startTag', array('wordpress<', array('strong' => null), false), $events->get(3));
         $this->assertEventEquals('eof', null, $events->get(4));
 
         $events = $this->parse('<src=<a>');
         $this->assertEventError($events->get(0));
         $this->assertEventError($events->get(1));
         $this->assertEventError($events->get(2));
-        $this->assertEventEquals('startTag', 'src', $events->get(3));
-        $this->assertEventEquals('startTag', 'a', $events->get(4));
-        $this->assertEventEquals('eof', null, $events->get(5));
+        $this->assertEventEquals('startTag', array('src', array(), false), $events->get(3));
+        $this->assertEventEquals('eof', null, $events->get(4));
+    }
+
+    public function testLessThanSignInsideTag()
+    {
+        // In none of these positions does "<" open a new tag.
+        $cases = array(
+            // before attribute name
+            '<a <script>' => array(array(), false),
+            '<a x="1" <script>' => array(array('x' => '1'), false),
+            '<a x="1"<script>' => array(array('x' => '1'), false),
+            // attribute name
+            '<a x<script>' => array(array(), false),
+            // after attribute name
+            '<a x <script>' => array(array('x' => null), false),
+            // unquoted attribute value
+            '<a x=<script>' => array(array('x' => '<script'), false),
+            '<a x = <script>' => array(array('x' => '<script'), false),
+            '<a x=1<script>' => array(array('x' => '1<script'), false),
+            // self-closing
+            '<a/<script>' => array(array(), false),
+            '<a x /<script>' => array(array('x' => null), false),
+            '<a <script/>' => array(array(), true),
+        );
+
+        foreach ($cases as $html => $expected) {
+            $events = $this->parse($html . 'b');
+            $depth = $events->depth();
+            $this->assertEventError($events->get(0));
+            $this->assertEventEquals('startTag', array('a', $expected[0], $expected[1]), $events->get($depth - 3));
+            $this->assertEventEquals('text', 'b', $events->get($depth - 2));
+            $this->assertEventEquals('eof', null, $events->get($depth - 1));
+        }
     }
 
     public function testIllegalTagNames()
@@ -951,14 +973,9 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
             ),
             false,
         ), $events->get(1));
-        $this->assertEventEquals('startTag', array(
-            'bar',
-            array(),
-            false,
-        ), $events->get(2));
         $this->assertEventEquals('endTag', array(
             'foo',
-        ), $events->get(3));
+        ), $events->get(2));
     }
 
     public function testRawText()

@@ -413,20 +413,19 @@ class Tokenizer
     {
         // We know this is at least one char.
         $name = $this->scanner->charsWhile(':_.-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz');
+        // A "<" does not end a tag name (8.2.4.10): "<a<script>" opens no script element.
+        if ('<' === $this->scanner->current()) {
+            $this->parseError("Unexpected '<' inside of tag name.");
+            $name .= $this->scanner->charsUntil("\n\f \t/>");
+        }
         $name = self::CONFORMANT_XML === $this->mode ? $name : strtolower($name);
         $attributes = array();
         $selfClose = false;
 
-        // Handle attribute parse exceptions here so that we can
-        // react by trying to build a sensible parse tree.
-        try {
-            do {
-                $this->scanner->whitespace();
-                $this->attribute($attributes);
-            } while (!$this->isTagEnd($selfClose));
-        } catch (ParseError $e) {
-            $selfClose = false;
-        }
+        do {
+            $this->scanner->whitespace();
+            $this->attribute($attributes);
+        } while (!$this->isTagEnd($selfClose));
 
         $mode = $this->events->startTag($name, $attributes, $selfClose);
 
@@ -485,22 +484,12 @@ class Tokenizer
      * @param string[] $attributes
      *
      * @return bool
-     *
-     * @throws ParseError
      */
     protected function attribute(&$attributes)
     {
         $tok = $this->scanner->current();
         if ('/' == $tok || '>' == $tok || false === $tok) {
             return false;
-        }
-
-        if ('<' == $tok) {
-            $this->parseError("Unexpected '<' inside of attributes list.");
-            // Push the < back onto the stack.
-            $this->scanner->unconsume();
-            // Let the caller figure out how to handle this.
-            throw new ParseError('Start tag inside of attribute.');
         }
 
         $name = strtolower($this->scanner->charsUntil("/>=\n\f\t "));

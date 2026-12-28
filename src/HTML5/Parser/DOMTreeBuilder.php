@@ -676,6 +676,14 @@ class DOMTreeBuilder implements EventHandler
             case 'mathml':
                 $this->insertMode = static::IM_IN_BODY;
                 break;
+            case 'template':
+                // The template contents may have changed the insert mode
+                if ($this->isInHead()) {
+                    $this->insertMode = static::IM_IN_HEAD;
+                } elseif ($this->headElement && $this->isBodyMissing()) {
+                    $this->insertMode = static::IM_AFTER_HEAD;
+                }
+                break;
         }
     }
 

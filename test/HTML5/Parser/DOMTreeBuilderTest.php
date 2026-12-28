@@ -1080,4 +1080,48 @@ EOM;
         $this->assertSame(DOMTreeBuilder::NAMESPACE_HTML, $doc->getElementsByTagName('div')->item(0)->namespaceURI);
         $this->assertSame(DOMTreeBuilder::NAMESPACE_SVG, $doc->getElementsByTagName('g')->item(0)->namespaceURI);
     }
+
+    public function testNestingDepthIsLimited()
+    {
+        $html = '<!DOCTYPE html><html><body>' . str_repeat('<div>', 10) . 'deep';
+
+        $doc = $this->parse($html, array('max_nesting_depth' => 5));
+        $xpath = new \DOMXPath($doc);
+        $this->assertSame(10.0, $xpath->evaluate('count(//*[local-name()="div"])'));
+        $this->assertSame(0.0, $xpath->evaluate('count(//*[count(ancestor-or-self::*) > 5])'));
+        $this->assertSame('deep', $doc->textContent);
+
+        $doc = $this->parse($html, array('max_nesting_depth' => 0));
+        $xpath = new \DOMXPath($doc);
+        $this->assertSame(1.0, $xpath->evaluate('count(//*[count(ancestor-or-self::*) = 12])'));
+    }
+
+    /**
+     * @dataProvider nestingDepthProvider
+     */
+    public function testThrowOnMaxNestingDepth($body, $throws)
+    {
+        if ($throws) {
+            $this->expectException(\OverflowException::class);
+        }
+
+        // <html> and <body> are two of the four levels
+        $doc = $this->parse('<!DOCTYPE html><html><body>' . $body, array(
+            'max_nesting_depth' => 4,
+            'throw_on_max_nesting_depth' => true,
+        ));
+
+        $this->assertInstanceOf(\DOMDocument::class, $doc);
+    }
+
+    public static function nestingDepthProvider()
+    {
+        return array(
+            'at the limit' => array('<div><div></div></div>', false),
+            'void element at the limit' => array('<div><br></div>', false),
+            'sibling closing its parent' => array('<ul><li>a<li>b</ul>', false),
+            'too deep' => array('<div><div><div>', true),
+            'void element too deep' => array('<div><div><br>', true),
+        );
+    }
 }

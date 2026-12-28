@@ -28,6 +28,12 @@ class HTML5
 
         // Prevents the parser from automatically assigning the HTML5 namespace to the DOM document.
         'disable_html_ns' => false,
+
+        // How deeply the parser may nest elements. 0 for no limit.
+        'max_nesting_depth' => 512,
+
+        // Throw an \OverflowException instead, when the document is nested deeper than that.
+        'throw_on_max_nesting_depth' => false,
     );
 
     protected $errors = array();

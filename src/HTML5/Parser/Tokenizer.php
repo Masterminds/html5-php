@@ -252,12 +252,51 @@ class Tokenizer
             return $this->text($tok);
         }
 
-        $sequence = '</' . $this->untilTag . '>';
-        $txt = $this->readUntilSequence($sequence);
+        $txt = '';
+        while (false !== $this->scanner->current()) {
+            $txt .= $this->scanner->charsUntil('<');
+            if ($this->isEndTagFor($this->untilTag, false)) {
+                $this->events->text($txt);
+                $this->setTextMode(0);
+
+                return $this->endTag();
+            }
+            $txt .= $this->scanner->current();
+            $this->scanner->consume();
+        }
+
+        // If we get here, we hit the EOF.
+        $this->parseError('Unexpected EOF during text read.');
         $this->events->text($txt);
         $this->setTextMode(0);
 
         return $this->endTag();
+    }
+
+    /**
+     * Check if the scanner is at the end tag that closes a RAW or RCDATA element.
+     *
+     * The tag name must be followed by whitespace, "/" or ">", so "</style >" and
+     * "</style/>" match but "</styles>" does not. Does not advance the scanner.
+     *
+     * @param string $name          The tag name.
+     * @param bool   $caseSensitive
+     *
+     * @return bool
+     */
+    private function isEndTagFor($name, $caseSensitive)
+    {
+        $sequence = '</' . $name;
+        if (!$this->scanner->sequenceMatches($sequence, $caseSensitive)) {
+            return false;
+        }
+
+        $len = strlen($sequence);
+        $this->scanner->consume($len);
+        $next = $this->scanner->current();
+        $this->scanner->unconsume($len);
+
+        return false !== $next && false !== strpos("\t\n\f />", $next);
     }
 
     /**
@@ -277,7 +316,7 @@ class Tokenizer
         $txt = '';
 
         $caseSensitive = !Elements::isHtml5Element($this->untilTag);
-        while (false !== $tok && !('<' == $tok && ($this->scanner->sequenceMatches($sequence, $caseSensitive)))) {
+        while (false !== $tok && !('<' == $tok && $this->isEndTagFor($this->untilTag, $caseSensitive))) {
             if ('&' == $tok) {
                 $txt .= $this->decodeCharacterReference();
                 $tok = $this->scanner->current();
@@ -359,7 +398,8 @@ class Tokenizer
             return $this->bogusComment('</');
         }
 
-        $name = $this->scanner->charsUntil("\n\f \t>");
+        // A "/" ends the tag name, as in a start tag: "</br/>" closes "br".
+        $name = $this->scanner->charsUntil("\n\f \t/>");
         $name = self::CONFORMANT_XML === $this->mode ? $name : strtolower($name);
         // Trash whitespace.
         $this->scanner->whitespace();

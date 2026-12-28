@@ -665,6 +665,53 @@ class OutputRulesTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertMatchesRegularExpression('|<csymbol definitionURL="http://www.example.com/mathops/multiops.html#plusminus">|', $content);
     }
 
+    /**
+     * @dataProvider provideEmptyAttributes
+     */
+    public function testEmptyAttributesWithDisabledHtmlNamespace($html, $expected)
+    {
+        foreach (array(false, true) as $disabled) {
+            $html5 = new HTML5(array('disable_html_ns' => $disabled));
+
+            $this->assertSame($expected, $html5->saveHTML($html5->loadHTMLFragment($html)));
+        }
+    }
+
+    public static function provideEmptyAttributes()
+    {
+        return array(
+            'listed attributes' => array(
+                '<option value="" class="" selected="">a</option>',
+                '<option value="" class="" selected>a</option>',
+            ),
+            'data attribute' => array('<p data-a="" hidden=""></p>', '<p data-a="" hidden></p>'),
+            'svg' => array(
+                '<svg class=""><g id="" data-a=""><a xlink:href=""></a></g></svg>',
+                '<svg class><g id data-a><a xlink:href xmlns:xlink="http://www.w3.org/1999/xlink" /></g></svg>',
+            ),
+            'mathml' => array('<math class=""><mi id="">x</mi></math>', '<math class><mi id>x</mi></math>'),
+            'html inside svg' => array(
+                '<svg><foreignObject id=""><p id=""></p></foreignObject><g id=""></g></svg>',
+                '<svg><foreignObject id><p id=""></p></foreignObject><g id /></svg>',
+            ),
+            'html inside mathml' => array('<math><mi id=""><b id=""></b></mi></math>', '<math><mi id><b id=""></b></mi></math>'),
+        );
+    }
+
+    public function testNamespacedRuleWithoutNamespaces()
+    {
+        $html5 = new HTML5(array('disable_html_ns' => true));
+        $dom = $html5->loadHTMLFragment('<p foo=""></p><svg foo=""></svg><math foo=""></math>');
+
+        $stream = fopen('php://temp', 'w+');
+        $rules = new OutputRules($stream, $html5->getOptions());
+        $rules->addRule(array('nodeNamespace' => OutputRules::NAMESPACE_SVG, 'attrName' => 'foo'));
+        $traverser = new Traverser($dom, $stream, $rules, $html5->getOptions());
+        $traverser->walk();
+
+        $this->assertSame('<p foo></p><svg foo="" /><math foo />', stream_get_contents($stream, -1, 0));
+    }
+
     public function testProcessorInstruction()
     {
         $dom = $this->html5->loadHTMLFragment('<?foo bar ?>');

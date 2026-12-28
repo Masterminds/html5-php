@@ -976,13 +976,15 @@ class Tokenizer
         }
 
         $tok = $this->scanner->next();
+        $start = $this->scanner->position();
         $procName = $this->scanner->getAsciiAlpha();
         $white = $this->scanner->whitespace();
 
         // If not a PI, send to bogusComment.
         if (0 == strlen($procName) || 0 == $white || false === $this->scanner->current()) {
             $this->parseError("Expected processing instruction name, got $tok");
-            $this->bogusComment('?' . $tok . $procName);
+            // $tok was not consumed, so slice what was actually read.
+            $this->bogusComment('?' . $this->scanner->slice($start, $this->scanner->position()));
 
             return true;
         }

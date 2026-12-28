@@ -43,6 +43,8 @@ class Tokenizer
     protected $textMode = 0; // TEXTMODE_NORMAL;
     protected $untilTag = null;
 
+    private $noCdataEnd = false;
+
     const CONFORMANT_XML = 'xml';
     const CONFORMANT_HTML = 'html';
     protected $mode = self::CONFORMANT_HTML;
@@ -918,7 +920,6 @@ class Tokenizer
      */
     protected function cdataSection()
     {
-        $cdata = '';
         $this->scanner->consume();
 
         $chars = $this->scanner->charsWhile('CDAT');
@@ -928,20 +929,24 @@ class Tokenizer
             return $this->bogusComment('<![' . $chars);
         }
 
-        $tok = $this->scanner->next();
-        do {
-            if (false === $tok) {
-                $this->parseError('Unexpected EOF inside CDATA.');
-                $this->bogusComment('<![CDATA[' . $cdata);
+        // Consume [
+        $this->scanner->consume();
 
-                return true;
-            }
-            $cdata .= $tok;
-            $tok = $this->scanner->next();
-        } while (!$this->scanner->sequenceMatches(']]>'));
+        $start = $this->scanner->position();
+        $end = $this->noCdataEnd ? false : $this->scanner->find(']]>');
+        if (false === $end) {
+            // Remember it, so repeated unclosed sections don't search again.
+            $this->noCdataEnd = true;
+            $this->parseError('Unexpected EOF inside CDATA.');
 
-        // Consume ]]>
-        $this->scanner->consume(3);
+            // Like other bogus comments, this one ends at the first ">".
+            return $this->bogusComment('<![CDATA[');
+        }
+
+        $cdata = $this->scanner->slice($start, $end);
+
+        // Consume the data and ]]>
+        $this->scanner->consume($end - $start + 3);
 
         $this->events->cdata($cdata);
 

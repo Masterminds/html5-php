@@ -247,6 +247,31 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
         $this->isAllGood('cdata', 2, $good);
     }
 
+    public function testEmptyCDATASection()
+    {
+        $events = $this->parse('<![CDATA[]]>a');
+        $this->assertEquals(3, $events->depth(), print_r($events, true));
+        $this->assertEventEquals('cdata', '', $events->get(0));
+        $this->assertEventEquals('text', 'a', $events->get(1));
+    }
+
+    public function testUnclosedCDATASectionEndsAtFirstGreaterThan()
+    {
+        $events = $this->parse('<![CDATA[x--><p>');
+        $this->assertEquals(4, $events->depth(), print_r($events, true));
+        $this->assertEventError($events->get(0));
+        $this->assertEventEquals('comment', '<![CDATA[x-->', $events->get(1));
+        $this->assertEventEquals('startTag', 'p', $events->get(2));
+    }
+
+    public function testRepeatedUnclosedCDATASections()
+    {
+        $events = $this->parse('<![CDATA[a><![CDATA[b>');
+        $this->assertEquals(5, $events->depth(), print_r($events, true));
+        $this->assertEventEquals('comment', '<![CDATA[a>', $events->get(1));
+        $this->assertEventEquals('comment', '<![CDATA[b>', $events->get(3));
+    }
+
     public function testDoctype()
     {
         $good = array(

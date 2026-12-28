@@ -484,6 +484,12 @@ class DOMTreeBuilder implements EventHandler
             }
         }
 
+        // TreeBuildingRules may have closed $parent, its namespaces sit below the ones of $ele
+        if ($ele->parentNode !== $parent && isset($this->pushes[$cid = spl_object_id($parent)])) {
+            array_splice($this->nsStack, $pushes, $this->pushes[$cid][0]);
+            unset($this->pushes[$cid]);
+        }
+
         if ($parent === $this->openTagsFrom && $ele->parentNode !== $parent) {
             // TreeBuildingRules closed $parent
             $this->forgetOpenTag($parent->tagName);

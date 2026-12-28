@@ -355,9 +355,58 @@ class OutputRulesTest extends \Masterminds\HTML5\Tests\TestCase
         $list = $dom->getElementsByTagName('div');
         $r->comment($list->item(0)->childNodes->item(0));
 
-        // Could not find more definitive guidelines on what this should be. Went with
-        // what the HTML5 spec says and what \DOMDocument::saveXML() produces.
-        $this->assertEquals('<!--<!-- --> --> Foo -->-->', stream_get_contents($stream, -1, 0));
+        // The data must not end the comment.
+        $this->assertEquals('<!--<!-- --&gt; --&gt; Foo --&gt;-->', stream_get_contents($stream, -1, 0));
+    }
+
+    /**
+     * @dataProvider commentBreakoutProvider
+     */
+    public function testCommentCannotBeClosedByItsData($data, $expected)
+    {
+        $dom = $this->html5->loadHTML('<!DOCTYPE html><html><body></body></html>');
+        $body = $dom->getElementsByTagName('body')->item(0);
+        $body->appendChild($dom->createComment($data));
+
+        $contents = $this->html5->saveHTML($body);
+        $this->assertSame('<body><!--' . $expected . '--></body>', $contents);
+
+        $reparsed = $this->html5->loadHTML('<!DOCTYPE html><html>' . $contents . '</html>');
+        $body = $reparsed->getElementsByTagName('body')->item(0);
+        $this->assertSame(1, $body->childNodes->length);
+        $this->assertSame($expected, $body->firstChild->data);
+    }
+
+    public static function commentBreakoutProvider()
+    {
+        return array(
+            'closer' => array('--><script>alert(1)</script>', '--&gt;<script>alert(1)</script>'),
+            'bang closer' => array('a--!><img>', 'a--!&gt;<img>'),
+            'leading ">"' => array('><img>', '&gt;<img>'),
+            'leading "->"' => array('-><img>', '-&gt;<img>'),
+            'repeated closers' => array('>-->--->--!>', '&gt;--&gt;---&gt;--!&gt;'),
+        );
+    }
+
+    /**
+     * @dataProvider safeCommentProvider
+     */
+    public function testSafeCommentIsNotChanged($data)
+    {
+        $dom = $this->html5->loadHTML('<!DOCTYPE html><html><body></body></html>');
+        $body = $dom->getElementsByTagName('body')->item(0);
+        $body->appendChild($dom->createComment($data));
+
+        $this->assertSame('<body><!--' . $data . '--></body>', $this->html5->saveHTML($body));
+    }
+
+    public static function safeCommentProvider()
+    {
+        $data = array('', ' a > b -> c ', '<!-- nested', '<!--', '<!-', '-', '--', '--!', 'a-', 'a--', 'a--!', '!>', '-!>', ' >', '-- >', '--!->', '--?>', '&gt;', "\xc3\xa9");
+
+        return array_combine($data, array_map(function ($d) {
+            return array($d);
+        }, $data));
     }
 
     public function testText()

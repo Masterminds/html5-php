@@ -380,9 +380,17 @@ class OutputRules implements RulesInterface
 
     public function comment($ele)
     {
-        // These produce identical output.
-        // $this->wr('<!--')->wr($ele->data)->wr('-->');
-        $this->wr($this->keepInNoscript($ele->ownerDocument->saveXML($ele)));
+        $data = $ele->data;
+
+        // Comments have no escape mechanism, so change the ">" of anything a browser reads as the end of one:
+        // "-->" and "--!>" anywhere, ">" and "->" at the start.
+        if (false !== strpos($data, '>')) {
+            $data = preg_replace('/(?:\A-?|--!?)\K>/', '&gt;', $data);
+        }
+
+        $this->wr('<!--')
+            ->wr($this->keepInNoscript($data))
+            ->wr('-->');
     }
 
     /**

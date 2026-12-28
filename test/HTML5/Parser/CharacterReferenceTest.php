@@ -21,6 +21,28 @@ class CharacterReferenceTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertNull(CharacterReference::lookupName('StinkyCheese'));
     }
 
+    public function testMaxNameLength()
+    {
+        $entities = new \ReflectionClass('Masterminds\HTML5\Entities');
+        $statics = $entities->getStaticProperties();
+
+        $this->assertSame(CharacterReference::MAX_NAME_LENGTH, max(array_map('strlen', array_keys($statics['byName']))));
+    }
+
+    public function testIsLegacyName()
+    {
+        // names the WHATWG standard defines without a trailing semicolon
+        $this->assertTrue(CharacterReference::isLegacyName('amp'));
+        $this->assertTrue(CharacterReference::isLegacyName('copy'));
+        $this->assertTrue(CharacterReference::isLegacyName('not'));
+        $this->assertTrue(CharacterReference::isLegacyName('AMP'));
+
+        // semicolon-only names are not legacy
+        $this->assertFalse(CharacterReference::isLegacyName('ecir'));
+        $this->assertFalse(CharacterReference::isLegacyName('notin'));
+        $this->assertFalse(CharacterReference::isLegacyName('StinkyCheese'));
+    }
+
     public function testLookupNameDoesNotTruncateLegacyNames()
     {
         $this->assertEquals('≖', CharacterReference::lookupName('ecir'));

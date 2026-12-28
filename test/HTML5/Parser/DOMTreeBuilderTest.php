@@ -142,6 +142,76 @@ class DOMTreeBuilderTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertEquals('Line 1, Col 2: Expected &#DEC; &#HEX;, got EOF', $this->errors[0]);
     }
 
+    public function testNumericCharacterReferenceWithoutSemicolon()
+    {
+        // a missing semicolon is a parse error, but the reference is
+        // still consumed
+        $fragment = $this->parseFragment('&#97a');
+        $this->assertSame('aa', $fragment->textContent);
+
+        $fragment = $this->parseFragment('&#x41x');
+        $this->assertSame('Ax', $fragment->textContent);
+    }
+
+    public function testLegacyNamedCharacterReferenceWithoutSemicolon()
+    {
+        // legacy names defined without a semicolon match even without one
+        $fragment = $this->parseFragment('&copy');
+        $this->assertSame('©', $fragment->textContent);
+
+        // non-legacy names require the semicolon
+        $fragment = $this->parseFragment('&ecir');
+        $this->assertSame('&ecir', $fragment->textContent);
+    }
+
+    public function testLongestNamedCharacterReferenceWins()
+    {
+        // &notin; is a longer match than the legacy &not
+        $fragment = $this->parseFragment('&notin;');
+        $this->assertSame('∉', $fragment->textContent);
+
+        // without a valid longer match the legacy &not is consumed
+        $fragment = $this->parseFragment('&noti;');
+        $this->assertSame('¬i;', $fragment->textContent);
+    }
+
+    public function testNamedCharacterReferenceWithoutSemicolonInAttribute()
+    {
+        // in attribute values a semicolonless legacy match followed by an
+        // alphanumeric or '=' is not consumed
+        $fragment = $this->parseFragment('<a href="x&copy=1">y</a>');
+        $a = $fragment->firstChild;
+        $this->assertSame('x&copy=1', $a->getAttribute('href'));
+
+        // followed by anything else the reference is consumed
+        $fragment = $this->parseFragment('<a href="x&copy">y</a>');
+        $a = $fragment->firstChild;
+        $this->assertSame('x©', $a->getAttribute('href'));
+
+        // the exception does not apply outside of attribute values
+        $fragment = $this->parseFragment('x&copy=1');
+        $this->assertSame('x©=1', $fragment->textContent);
+    }
+
+    public function testNumericCharacterReferenceWithoutDigitsStaysLiteral()
+    {
+        foreach (array('&#', '&#a', '&# 1', '&#-1', '&#;', '&#x', '&#xg', '&#x;') as $input) {
+            $fragment = $this->parseFragment($input);
+            $this->assertSame($input, $fragment->textContent);
+
+            $fragment = $this->parseFragment('<a href="' . $input . '">y</a>');
+            $this->assertSame($input, $fragment->firstChild->getAttribute('href'));
+        }
+    }
+
+    public function testHexadecimalZeroCharacterReference()
+    {
+        foreach (array('&#x0;', '&#x0', '&#0;', '&#0') as $input) {
+            $fragment = $this->parseFragment($input);
+            $this->assertSame("\xEF\xBF\xBD", $fragment->textContent);
+        }
+    }
+
     public function testStrangeCapitalization()
     {
         $html = '<!doctype html>

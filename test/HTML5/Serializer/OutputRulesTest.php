@@ -721,4 +721,39 @@ class OutputRulesTest extends \Masterminds\HTML5\Tests\TestCase
 
         $this->assertStringContainsString('xmlns:x="a&quot;><img src=x onerror=alert(1)>">', $contents);
     }
+
+    /**
+     * A browser with scripting enabled reads the content of noscript as raw text.
+     *
+     * @dataProvider noscriptBreakoutProvider
+     */
+    public function testNoscriptCannotBeClosedByItsContent($html, $expected)
+    {
+        $dom = $this->html5->loadHTMLFragment($html);
+
+        $this->assertSame($expected, $this->html5->saveHTML($dom));
+    }
+
+    public static function noscriptBreakoutProvider()
+    {
+        return array(
+            'attribute' => array('<noscript><a title="</noscript><img>">l</a></noscript>', '<noscript><a title="&lt;/noscript>&lt;img>">l</a></noscript>'),
+            'attribute of noscript itself' => array('<noscript title="</noscript>"></noscript>', '<noscript title="&lt;/noscript>"></noscript>'),
+            'namespace declaration' => array('<noscript><p xmlns:x="</noscript>">t</p></noscript>', '<noscript><p xmlns:x="&lt;/noscript>">t</p></noscript>'),
+            'comment' => array('<noscript><!--</NoScript ><img>--></noscript>', '<noscript><!--<\/NoScript ><img>--></noscript>'),
+            'raw text' => array('<noscript><style></noscript><img></style></noscript>', '<noscript><style><\/noscript><img></style></noscript>'),
+            'cdata' => array('<noscript><svg><![CDATA[</noscript><img>]]></svg></noscript>', '<noscript><svg><![CDATA[<\/noscript><img>]]></svg></noscript>'),
+            'after a nested noscript' => array('<noscript><noscript></noscript><a title="</noscript>">l</a></noscript>', '<noscript><noscript></noscript><a title="&lt;/noscript>">l</a></noscript>'),
+            'outside noscript' => array('<noscript></noscript><a title="</noscript>"><!--</noscript>--></a>', '<noscript></noscript><a title="</noscript>"><!--</noscript>--></a>'),
+        );
+    }
+
+    public function testNoscriptProcessingInstructionCannotCloseNoscript()
+    {
+        $dom = $this->html5->loadHTML('<!DOCTYPE html><html><body><noscript></noscript></body></html>');
+        $noscript = $dom->getElementsByTagName('noscript')->item(0);
+        $noscript->appendChild($dom->createProcessingInstruction('x', '</noscript><img>'));
+
+        $this->assertStringContainsString('<noscript><?x <\/noscript><img>?></noscript>', $this->html5->saveHTML($dom));
+    }
 }

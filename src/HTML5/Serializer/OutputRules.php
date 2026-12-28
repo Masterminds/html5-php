@@ -57,6 +57,11 @@ class OutputRules implements RulesInterface
 
     private $xpath;
 
+    /**
+     * The number of noscript elements around the node being written.
+     */
+    private $noscriptDepth = 0;
+
     protected $nonBooleanAttributes = array(
         /*
         array(
@@ -218,14 +223,20 @@ class OutputRules implements RulesInterface
             $this->outputMode = static::IM_IN_MATHML;
         }
 
+        $isNoscript = 0 === strcasecmp($ele->localName, 'noscript');
+
         $this->openTag($ele);
+        // Counted after the opening tag, attrs() takes care of the ones of noscript itself.
+        if ($isNoscript) {
+            ++$this->noscriptDepth;
+        }
         // The tag is already self-closed (`<svg />` or `<math />`) in `openTag` if there are no child nodes.
         $handledAsVoidTag = $this->outputMode !== static::IM_IN_HTML && !$ele->hasChildNodes();
 
         if (Elements::isA($name, Elements::TEXT_RAW)) {
             foreach ($ele->childNodes as $child) {
                 if ($child instanceof \DOMCharacterData) {
-                    $this->wr($child->data);
+                    $this->wr($this->keepInNoscript($child->data));
                 } elseif ($child instanceof \DOMElement) {
                     $this->element($child);
                 }
@@ -249,6 +260,10 @@ class OutputRules implements RulesInterface
             }
         }
 
+        if ($isNoscript) {
+            --$this->noscriptDepth;
+        }
+
         // If not unary, add a closing tag.
         if (!$handledAsVoidTag && !Elements::isA($name, Elements::VOID_TAG)) {
             $this->closeTag($ele);
@@ -263,7 +278,7 @@ class OutputRules implements RulesInterface
     public function text($ele)
     {
         if (isset($ele->parentNode) && isset($ele->parentNode->tagName) && Elements::isA($ele->parentNode->localName, Elements::TEXT_RAW)) {
-            $this->wr($ele->data);
+            $this->wr($this->keepInNoscript($ele->data));
 
             return;
         }
@@ -275,14 +290,14 @@ class OutputRules implements RulesInterface
     public function cdata($ele)
     {
         // This encodes CDATA.
-        $this->wr($ele->ownerDocument->saveXML($ele));
+        $this->wr($this->keepInNoscript($ele->ownerDocument->saveXML($ele)));
     }
 
     public function comment($ele)
     {
         // These produce identical output.
         // $this->wr('<!--')->wr($ele->data)->wr('-->');
-        $this->wr($ele->ownerDocument->saveXML($ele));
+        $this->wr($this->keepInNoscript($ele->ownerDocument->saveXML($ele)));
     }
 
     /**
@@ -304,7 +319,7 @@ class OutputRules implements RulesInterface
         $this->wr('<?')
             ->wr($ele->target)
             ->wr(' ')
-            ->wr($ele->data)
+            ->wr($this->keepInNoscript($ele->data))
             ->wr('?>');
     }
 
@@ -321,7 +336,12 @@ class OutputRules implements RulesInterface
 
         foreach ($this->xpath->query('namespace::*[not(.=../../namespace::*)]', $ele) as $nsNode) {
             if (!in_array($nsNode->nodeValue, $this->implicitNamespaces)) {
-                $this->wr(' ')->wr($nsNode->nodeName)->wr('="')->wr($this->enc((string) $nsNode->nodeValue, true))->wr('"');
+                $val = $this->enc((string) $nsNode->nodeValue, true);
+                if ($this->noscriptDepth || 0 === strcasecmp($ele->localName, 'noscript')) {
+                    $val = str_replace('<', '&lt;', $val);
+                }
+
+                $this->wr(' ')->wr($nsNode->nodeName)->wr('="')->wr($val)->wr('"');
             }
         }
     }
@@ -364,10 +384,14 @@ class OutputRules implements RulesInterface
         // TODO: Currently, this always writes name="value", and does not do
         // value-less attributes.
         $map = $ele->attributes;
+        $inNoscript = $this->noscriptDepth || 0 === strcasecmp($ele->localName, 'noscript');
         $len = $map->length;
         for ($i = 0; $i < $len; ++$i) {
             $node = $map->item($i);
             $val = $this->enc($node->value, true);
+            if ($inNoscript) {
+                $val = str_replace('<', '&lt;', $val);
+            }
 
             // XXX: The spec says that we need to ensure that anything in
             // the XML, XMLNS, or XLink NS's should use the canonical
@@ -453,6 +477,20 @@ class OutputRules implements RulesInterface
         if ($this->outputMode == static::IM_IN_HTML || $ele->hasChildNodes()) {
             $this->wr('</')->wr($this->traverser->isLocalElement($ele) ? $ele->localName : $ele->tagName)->wr('>');
         }
+    }
+
+    /**
+     * Stop content that is written unescaped from closing a surrounding noscript.
+     *
+     * With scripting enabled, a browser reads noscript as raw text: it ends at the first "</noscript".
+     */
+    private function keepInNoscript(string $data): string
+    {
+        if (!$this->noscriptDepth) {
+            return $data;
+        }
+
+        return preg_replace('~</(?=noscript)~i', '<\\/', $data);
     }
 
     /**

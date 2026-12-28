@@ -233,6 +233,9 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
             "<!--\nHello World.\na--!>" => "\nHello World.\na",
             '<!-- <!-- -->' => ' <!-- ',
             '<!-- <!-- --!>' => ' <!-- ',
+            '<!-- a - b -- c - -->' => ' a - b -- c - ',
+            '<!--a--->' => 'a-',
+            "<!-- \xC3\xA9-\xE2\x82\xAC -->" => " \xC3\xA9-\xE2\x82\xAC ",
         );
         foreach ($good as $test => $expected) {
             $events = $this->parse($test);
@@ -1142,6 +1145,23 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
         $tok->setTextMode(\Masterminds\HTML5\Elements::TEXT_RCDATA, 'title');
         $tok->parse();
         $this->assertEventEquals('text', 'a</titlex>b', $events->get(1));
+    }
+
+    public function testRcdataKeepsSpecialCharacters()
+    {
+        $tests = array(
+            'a < b <c> </d> e' => 'a < b <c> </d> e',
+            '&amp;&lt;x&gt; & y &' => '&<x> & y &',
+            '<<&&amp;<' => '<<&&<',
+            "\xC3\xA9 <\xE2\x82\xAC& \xC3\xA9" => "\xC3\xA9 <\xE2\x82\xAC& \xC3\xA9",
+        );
+        foreach ($tests as $data => $expected) {
+            list($tok, $events) = $this->createTokenizer('<title>' . $data . '</title>');
+            $tok->setTextMode(\Masterminds\HTML5\Elements::TEXT_RCDATA, 'title');
+            $tok->parse();
+            $this->assertEventEquals('text', $expected, $events->get(1));
+            $this->assertEventEquals('endTag', 'title', $events->get(2));
+        }
     }
 
     public function testRcdata()

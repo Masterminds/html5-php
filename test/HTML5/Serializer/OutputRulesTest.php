@@ -286,15 +286,41 @@ class OutputRulesTest extends \Masterminds\HTML5\Tests\TestCase
       </body>
     </html>');
 
-        $dom->getElementById('foo')->appendChild(new \DOMCdataSection(']]>Foo<[![CDATA test ]]>'));
+        $dom->getElementById('foo')->appendChild($dom->createElementNS('http://www.w3.org/2000/svg', 'svg'))
+            ->appendChild(new \DOMCdataSection(']]>Foo<[![CDATA test ]]>'));
 
         $stream = fopen('php://temp', 'w');
         $r = new OutputRules($stream, $this->html5->getOptions());
         $t = new Traverser($dom, $stream, $r, $this->html5->getOptions());
-        $list = $dom->getElementsByTagName('div');
+        $list = $dom->getElementsByTagName('svg');
         $r->cdata($list->item(0)->childNodes->item(0));
 
         $this->assertEquals('<![CDATA[]]]]><![CDATA[>Foo<[![CDATA test ]]]]><![CDATA[>]]>', stream_get_contents($stream, -1, 0));
+    }
+
+    /**
+     * @dataProvider cdataProvider
+     */
+    public function testCDataWhichBrowsersWouldReadAsMarkup($html, $expected)
+    {
+        $this->assertSame($expected, $this->html5->saveHTML($this->html5->loadHTMLFragment($html)));
+    }
+
+    public static function cdataProvider()
+    {
+        $cdata = '<![CDATA[><img src=x>]]>';
+        $text = '&gt;&lt;img src=x&gt;';
+
+        return array(
+            'in an HTML element' => array('<div>' . $cdata . '</div>', '<div>' . $text . '</div>'),
+            'at the top of a fragment' => array($cdata, $text),
+            'in an integration point' => array(
+                '<svg><foreignObject>' . $cdata . '</foreignObject></svg>',
+                '<svg><foreignObject>' . $text . '</foreignObject></svg>',
+            ),
+            'in svg' => array('<svg>' . $cdata . '</svg>', '<svg>' . $cdata . '</svg>'),
+            'without a ">"' => array('<div><![CDATA[a <b]]></div>', '<div><![CDATA[a <b]]></div>'),
+        );
     }
 
     public function testComment()

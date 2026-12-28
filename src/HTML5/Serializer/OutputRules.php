@@ -235,7 +235,7 @@ class OutputRules implements RulesInterface
         // The tag is already self-closed (`<svg />` or `<math />`) in `openTag` if there are no child nodes.
         $handledAsVoidTag = $this->outputMode !== static::IM_IN_HTML && !$ele->hasChildNodes();
 
-        if (Elements::isA($name, Elements::TEXT_RAW) && $this->isRawText($ele)) {
+        if (Elements::isA($name, Elements::TEXT_RAW) && $this->isHtmlContent($ele)) {
             foreach ($ele->childNodes as $child) {
                 if ($child instanceof \DOMCharacterData) {
                     $this->wr($this->keepInNoscript($child->data));
@@ -303,16 +303,39 @@ class OutputRules implements RulesInterface
     }
 
     /**
-     * Whether the content of a raw text element is written unescaped. SVG and MathML elements have no raw text.
+     * Whether a browser reads the content of an element as HTML, not as SVG or MathML. Only HTML elements have raw text.
      *
      * The output mode tells how a browser reads the output, the namespace covers
      * elements which are serialized without their ancestors.
      */
-    private function isRawText(\DOMNode $ele): bool
+    private function isHtmlContent(\DOMNode $ele): bool
     {
         return static::IM_IN_HTML === $this->outputMode
             && DOMTreeBuilder::NAMESPACE_SVG !== $ele->namespaceURI
             && DOMTreeBuilder::NAMESPACE_MATHML !== $ele->namespaceURI;
+    }
+
+    /**
+     * Whether a CDATA section written in HTML mode has to be written as text.
+     *
+     * @param \DOMNode|null $parent The parent of the section.
+     */
+    private function isCdataMarkup($parent): bool
+    {
+        if (!$parent instanceof \DOMElement) {
+            return true;
+        }
+
+        if ($this->isHtmlContent($parent)) {
+            return !Elements::isA($parent->localName, Elements::TEXT_RAW);
+        }
+
+        // An SVG or MathML parent, the content of an integration point is still HTML
+        return Elements::isHtmlIntegrationPoint(
+            DOMTreeBuilder::NAMESPACE_SVG === $parent->namespaceURI,
+            $parent->localName,
+            $parent->hasAttribute('encoding') ? $parent->getAttribute('encoding') : null
+        );
     }
 
     /**
@@ -322,7 +345,7 @@ class OutputRules implements RulesInterface
      */
     public function text($ele)
     {
-        if (isset($ele->parentNode) && isset($ele->parentNode->tagName) && Elements::isA($ele->parentNode->localName, Elements::TEXT_RAW) && $this->isRawText($ele->parentNode)) {
+        if (isset($ele->parentNode) && isset($ele->parentNode->tagName) && Elements::isA($ele->parentNode->localName, Elements::TEXT_RAW) && $this->isHtmlContent($ele->parentNode)) {
             $this->wr($this->keepInNoscript($ele->data));
 
             return;
@@ -334,6 +357,14 @@ class OutputRules implements RulesInterface
 
     public function cdata($ele)
     {
+        // HTML content has no CDATA sections: browsers read one as a comment which ends at the first ">",
+        // so the rest of it would be markup. Write the content as text then.
+        if (static::IM_IN_HTML === $this->outputMode && false !== strpos($ele->data, '>') && $this->isCdataMarkup($ele->parentNode)) {
+            $this->wr($this->enc($ele->data));
+
+            return;
+        }
+
         // This encodes CDATA.
         $this->wr($this->keepInNoscript($ele->ownerDocument->saveXML($ele)));
     }

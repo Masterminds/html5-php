@@ -899,6 +899,15 @@ EOM;
         );
     }
 
+    public function testImageIsImgOutsideForeignContent()
+    {
+        $doc = $this->parse('<!DOCTYPE html><html><body><image src="a"></image><svg><image/></svg></body></html>');
+
+        $this->assertSame(1, $doc->getElementsByTagName('img')->length);
+        $this->assertSame(DOMTreeBuilder::NAMESPACE_SVG, $doc->getElementsByTagName('image')->item(0)->namespaceURI);
+        $this->assertSame(1, $doc->getElementsByTagName('image')->length);
+    }
+
     public function testHtmlIntegrationPointHoldsHtmlElements()
     {
         $doc = $this->parse('<!DOCTYPE html><html><body><svg><foreignObject><div></div></foreignObject><g></g></svg></body></html>');

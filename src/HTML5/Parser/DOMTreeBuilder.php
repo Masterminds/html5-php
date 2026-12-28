@@ -319,7 +319,7 @@ class DOMTreeBuilder implements EventHandler
         // Spec says do this, and "don't ask."
         // find the spec where this is defined... looks problematic
         if ('image' === $name && null === $foreign) {
-            $name = 'img';
+            $name = $lname = 'img';
         }
 
         // Autoclose p tags where appropriate.

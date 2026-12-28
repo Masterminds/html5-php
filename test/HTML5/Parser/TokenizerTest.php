@@ -592,6 +592,10 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
                 'br',
                 'br',
             ),
+            '<br...<a>' => array(
+                'br...',
+                'a',
+            ),
         );
 
         foreach ($cases as $html => $expected) {
@@ -630,11 +634,6 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertEventEquals('startTag', 'src', $events->get(3));
         $this->assertEventEquals('startTag', 'a', $events->get(4));
         $this->assertEventEquals('eof', null, $events->get(5));
-
-        $events = $this->parse('<br...<a>');
-        $this->assertEventError($events->get(0));
-        $this->assertEventEquals('startTag', 'br', $events->get(1));
-        $this->assertEventEquals('eof', null, $events->get(2));
     }
 
     public function testIllegalTagNames()

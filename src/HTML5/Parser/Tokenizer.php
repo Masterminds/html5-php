@@ -346,7 +346,7 @@ class Tokenizer
 
         // FINISH
         $this->parseError('Expected <!--, <![CDATA[, or <!DOCTYPE. Got <!%s', $tok);
-        $this->bogusComment('<!');
+        $this->bogusComment();
 
         return true;
     }
@@ -377,7 +377,14 @@ class Tokenizer
                 return false;
             }
 
-            return $this->bogusComment('</');
+            // An end tag without a name, "</>", is ignored.
+            if ('>' == $tok) {
+                $this->scanner->consume();
+
+                return true;
+            }
+
+            return $this->bogusComment();
         }
 
         // A "/" ends the tag name, as in a start tag: "</br/>" closes "br".
@@ -655,13 +662,12 @@ class Tokenizer
      * Consume malformed markup as if it were a comment.
      * 8.2.4.44.
      *
-     * The spec requires that the ENTIRE tag-like thing be enclosed inside of
-     * the comment. So this will generate comments like:
+     * The comment holds the text after the "<!", "</" or "<" up to the next
+     * ">", so "</+foo>" gives the comment "+foo", serialized as
+     * &lt;!--+foo--&gt;.
      *
-     * &lt;!--&lt/+foo&gt;--&gt;
-     *
-     * @param string $leading Prepend any leading characters. This essentially
-     *                        negates the need to backtrack, but it's sort of a hack.
+     * @param string $leading Characters already consumed after the "<!", "</" or "<".
+     *                        This essentially negates the need to backtrack, but it's sort of a hack.
      *
      * @return bool
      */
@@ -671,10 +677,6 @@ class Tokenizer
         $tokens = $this->scanner->charsUntil('>');
         if (false !== $tokens) {
             $comment .= $tokens;
-        }
-        $tok = $this->scanner->current();
-        if (false !== $tok) {
-            $comment .= $tok;
         }
 
         $this->flushBuffer();
@@ -794,7 +796,7 @@ class Tokenizer
             $chars = $this->scanner->charsWhile('DOCTYPEdoctype');
             $this->parseError('Expected DOCTYPE, got %s', $chars);
 
-            return $this->bogusComment('<!' . $chars);
+            return $this->bogusComment($chars);
         }
 
         $this->scanner->whitespace();
@@ -937,7 +939,7 @@ class Tokenizer
         if ('CDATA' != $chars || '[' != $this->scanner->current()) {
             $this->parseError('Expected [CDATA[, got %s', $chars);
 
-            return $this->bogusComment('<![' . $chars);
+            return $this->bogusComment('[' . $chars);
         }
 
         // Consume [
@@ -951,7 +953,7 @@ class Tokenizer
             $this->parseError('Unexpected EOF inside CDATA.');
 
             // Like other bogus comments, this one ends at the first ">".
-            return $this->bogusComment('<![CDATA[');
+            return $this->bogusComment('[CDATA[');
         }
 
         $cdata = $this->scanner->slice($start, $end);
@@ -985,13 +987,15 @@ class Tokenizer
         }
 
         $tok = $this->scanner->next();
+        $start = $this->scanner->position();
         $procName = $this->scanner->getAsciiAlpha();
         $white = $this->scanner->whitespace();
 
         // If not a PI, send to bogusComment.
         if (0 == strlen($procName) || 0 == $white || false === $this->scanner->current()) {
             $this->parseError("Expected processing instruction name, got $tok");
-            $this->bogusComment('<?' . $tok . $procName);
+            // $tok was not consumed, so slice what was actually read.
+            $this->bogusComment('?' . $this->scanner->slice($start, $this->scanner->position()));
 
             return true;
         }

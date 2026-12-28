@@ -220,7 +220,7 @@ class OutputRules implements RulesInterface
 
         $this->openTag($ele);
         // The tag is already self-closed (`<svg />` or `<math />`) in `openTag` if there are no child nodes.
-        $handledAsVoidTag = $this->outputMode !== static::IM_IN_HTML && !$ele->hasChildNodes();
+        $handledAsVoidTag = $this->isSelfClosed($ele);
 
         if (Elements::isA($name, Elements::TEXT_RAW)) {
             foreach ($ele->childNodes as $child) {
@@ -341,17 +341,24 @@ class OutputRules implements RulesInterface
         $this->attrs($ele);
         $this->namespaceAttrs($ele);
 
-        if ($this->outputMode == static::IM_IN_HTML) {
-            $this->wr('>');
-        }         // If we are not in html mode we are in SVG, MathML, or XML embedded content.
-        else {
-            if ($ele->hasChildNodes()) {
-                $this->wr('>');
-            }             // If there are no children this is self closing.
-            else {
-                $this->wr(' />');
-            }
-        }
+        $this->wr($this->isSelfClosed($ele) ? ' />' : '>');
+    }
+
+    /**
+     * Whether an element is written as `<name />`.
+     *
+     * Only SVG, MathML, or XML embedded content without children can be.
+     * Parsers ignore the slash on an HTML element, e.g. a <div> in a <foreignObject>,
+     * and would put everything that follows inside of it.
+     *
+     * @param \DOMElement $ele The element being written.
+     *
+     * @return bool
+     */
+    private function isSelfClosed($ele)
+    {
+        return static::IM_IN_HTML !== $this->outputMode && !$ele->hasChildNodes()
+            && (!Elements::isHtml5Element($ele->tagName) || Elements::isA($ele->tagName, Elements::VOID_TAG));
     }
 
     protected function attrs($ele)
@@ -450,7 +457,7 @@ class OutputRules implements RulesInterface
      */
     protected function closeTag($ele)
     {
-        if ($this->outputMode == static::IM_IN_HTML || $ele->hasChildNodes()) {
+        if (!$this->isSelfClosed($ele)) {
             $this->wr('</')->wr($this->traverser->isLocalElement($ele) ? $ele->localName : $ele->tagName)->wr('>');
         }
     }

@@ -713,6 +713,17 @@ class OutputRulesTest extends \Masterminds\HTML5\Tests\TestCase
         self::assertMatchesRegularExpression('|^\h*<math />$|m', $contents);
     }
 
+    public function testHtmlElementsWithoutChildNodesInSvgAreNotSelfClosed()
+    {
+        $html = '<svg><title></title><foreignObject><div></div><p>a<br />b</p></foreignObject><path d="M0 0" /></svg><p>c</p>';
+
+        $saved = $this->html5->saveHTML($this->html5->loadHTMLFragment($html));
+
+        $this->assertSame($html, $saved);
+        // Reading it again gives the same tree
+        $this->assertSame($html, $this->html5->saveHTML($this->html5->loadHTMLFragment($saved)));
+    }
+
     public function testNamespaceDeclarationValueIsEscaped()
     {
         $dom = $this->html5->loadHTML("<p xmlns:x='a\"><img src=x onerror=alert(1)>'>x</p>");

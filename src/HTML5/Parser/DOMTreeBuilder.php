@@ -343,6 +343,21 @@ class DOMTreeBuilder implements EventHandler
             $lname = Elements::normalizeSvgElement($lname);
         }
 
+        if ($this->onlyInline && Elements::isA($lname, Elements::BLOCK_TAG)) {
+            $this->autoclose($this->onlyInline);
+            $this->onlyInline = null;
+        }
+
+        // some elements as table related tags might have optional end tags that force us to auto close multiple tags
+        // https://www.w3.org/TR/html401/struct/tables.html
+        if ($this->current instanceof \DOMElement && isset(Elements::$optionalEndElementsParentsToClose[$lname])) {
+            foreach (Elements::$optionalEndElementsParentsToClose[$lname] as $parentElName) {
+                if ($this->current instanceof \DOMElement && $this->current->tagName === $parentElName) {
+                    $this->autoclose($parentElName);
+                }
+            }
+        }
+
         $pushes = 0;
         // when we found a tag thats appears inside $nsRoots, we have to switch the defalut namespace
         if (isset($this->nsRoots[$lname]) && $this->nsStack[0][''] !== $this->nsRoots[$lname]) {
@@ -366,21 +381,6 @@ class DOMTreeBuilder implements EventHandler
                         substr($aName, $pos + 1) => $aVal,
                     ) + $this->nsStack[0]);
                     ++$pushes;
-                }
-            }
-        }
-
-        if ($this->onlyInline && Elements::isA($lname, Elements::BLOCK_TAG)) {
-            $this->autoclose($this->onlyInline);
-            $this->onlyInline = null;
-        }
-
-        // some elements as table related tags might have optional end tags that force us to auto close multiple tags
-        // https://www.w3.org/TR/html401/struct/tables.html
-        if ($this->current instanceof \DOMElement && isset(Elements::$optionalEndElementsParentsToClose[$lname])) {
-            foreach (Elements::$optionalEndElementsParentsToClose[$lname] as $parentElName) {
-                if ($this->current instanceof \DOMElement && $this->current->tagName === $parentElName) {
-                    $this->autoclose($parentElName);
                 }
             }
         }
@@ -484,6 +484,12 @@ class DOMTreeBuilder implements EventHandler
             }
         }
 
+        // TreeBuildingRules may have closed $parent, its namespaces sit below the ones of $ele
+        if ($ele->parentNode !== $parent && isset($this->pushes[$cid = spl_object_id($parent)])) {
+            array_splice($this->nsStack, $pushes, $this->pushes[$cid][0]);
+            unset($this->pushes[$cid]);
+        }
+
         if ($parent === $this->openTagsFrom && $ele->parentNode !== $parent) {
             // TreeBuildingRules closed $parent
             $this->forgetOpenTag($parent->tagName);
@@ -555,20 +561,10 @@ class DOMTreeBuilder implements EventHandler
             $lname = Elements::normalizeSvgElement($lname);
         }
 
-        $cid = spl_object_id($this->current);
-
         // XXX: HTML has no parent. What do we do, though,
         // if this element appears in the wrong place?
         if ('html' === $lname) {
             return;
-        }
-
-        // remove the namespaced definded by current node
-        if (isset($this->pushes[$cid])) {
-            for ($i = 0; $i < $this->pushes[$cid][0]; ++$i) {
-                array_shift($this->nsStack);
-            }
-            unset($this->pushes[$cid]);
         }
 
         if (!$this->autoclose($lname)) {
@@ -720,6 +716,10 @@ class DOMTreeBuilder implements EventHandler
             $name = $working->tagName;
             if (!$blocked) {
                 if ($name === $tagName) {
+                    for ($closed = $this->current; $closed !== $working; $closed = $closed->parentNode) {
+                        $this->popNamespaces($closed);
+                    }
+                    $this->popNamespaces($working);
                     $this->current = $working->parentNode;
 
                     return true;
@@ -759,6 +759,12 @@ class DOMTreeBuilder implements EventHandler
             $name = $working->tagName;
             $this->forgetOpenTag($name);
             if ($name === $tagName) {
+                // Every element from the current one up to $working is closed
+                // here, so the namespaces they pushed go with them.
+                for ($closed = $this->current; $closed !== $working; $closed = $closed->parentNode) {
+                    $this->popNamespaces($closed);
+                }
+                $this->popNamespaces($working);
                 $this->current = $working->parentNode;
                 $this->openTagsFrom = $this->current;
 
@@ -786,6 +792,22 @@ class DOMTreeBuilder implements EventHandler
         --$this->openTags[$name];
         if (Elements::isA($name, Elements::AUTOCLOSE_P)) {
             array_pop($this->openAutocloseP);
+        }
+    }
+
+    /**
+     * Removes the namespaces an element pushed onto $nsStack when it was opened.
+     *
+     * @param \DOMNode $element The element being closed.
+     */
+    protected function popNamespaces($element)
+    {
+        $id = spl_object_id($element);
+        if (isset($this->pushes[$id])) {
+            for ($i = 0; $i < $this->pushes[$id][0]; ++$i) {
+                array_shift($this->nsStack);
+            }
+            unset($this->pushes[$id]);
         }
     }
 

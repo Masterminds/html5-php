@@ -593,6 +593,47 @@ class DOMTreeBuilderTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertEquals('textPath', $textPath->tagName);
     }
 
+    public function testForeignNamespaceEndsWhenElementIsClosedImplicitly()
+    {
+        // The math element is closed by its end tag while mi is still open.
+        $doc = $this->parse('<!DOCTYPE html><html><body><math><mi>x</math><p>after</p></body></html>');
+        $this->assertSame(DOMTreeBuilder::NAMESPACE_HTML, $doc->getElementsByTagName('p')->item(0)->namespaceURI);
+
+        // Each svg and math element is closed along with its p by the next p.
+        $doc = $this->parse('<!DOCTYPE html><html><body>' . str_repeat('<p><svg><p><math>', 3) . '<p>end</p></body></html>');
+        $this->assertSame(7, $doc->getElementsByTagName('p')->length);
+        foreach ($doc->getElementsByTagName('p') as $p) {
+            $this->assertSame(DOMTreeBuilder::NAMESPACE_HTML, $p->namespaceURI);
+        }
+    }
+
+    public function testForeignNamespaceSurvivesUnmatchedEndTag()
+    {
+        $doc = $this->parse('<!DOCTYPE html><html><body><svg></g><rect/></svg></body></html>');
+        $this->assertSame(DOMTreeBuilder::NAMESPACE_SVG, $doc->getElementsByTagName('rect')->item(0)->namespaceURI);
+    }
+
+    public function testXmlNamespaceOfElementThatClosesForeignElement()
+    {
+        // The canvas element closes the p, and the svg in it, before it opens.
+        $doc = $this->parse(
+            '<!DOCTYPE html><html><body><p><svg><canvas xmlns="urn:x"><span></span></canvas><b></b></body></html>',
+            array('xmlNamespaces' => true)
+        );
+        $this->assertSame('urn:x', $doc->getElementsByTagName('span')->item(0)->namespaceURI);
+        $this->assertSame(DOMTreeBuilder::NAMESPACE_HTML, $doc->getElementsByTagName('b')->item(0)->namespaceURI);
+    }
+
+    public function testXmlNamespaceOfElementClosedByTreeBuildingRules()
+    {
+        // The first li is closed by the second one.
+        $doc = $this->parse(
+            '<!DOCTYPE html><html><body><ul><li xmlns="urn:a"><li></li></ul><p>after</p></body></html>',
+            array('xmlNamespaces' => true)
+        );
+        $this->assertSame(DOMTreeBuilder::NAMESPACE_HTML, $doc->getElementsByTagName('p')->item(0)->namespaceURI);
+    }
+
     public function testNoScript()
     {
         $html = '<!DOCTYPE html><html><head><noscript>No JS</noscript></head></html>';

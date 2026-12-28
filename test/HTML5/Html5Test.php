@@ -412,6 +412,30 @@ class Html5Test extends TestCase
         $this->assertMatchesRegularExpression('|<mi>y</mi>|', $html);
     }
 
+    public function rawTextEndTagProvider()
+    {
+        return array(
+            array('<style></style ><img src=x title="MARK"></style>', 'style'),
+            array('<style></style/><img src=x title="MARK"></style>', 'style'),
+            array('<style></style x><img src=x title="MARK"></style>', 'style'),
+            array('<script></script ><img src=x title="MARK"></script>', 'script'),
+            array("<iframe></iframe\n><img src=x title=\"MARK\"></iframe>", 'iframe'),
+        );
+    }
+
+    /**
+     * Markup after a raw text end tag such as "</style >" must become elements,
+     * not stay in the text node where the serializer would emit it unescaped.
+     *
+     * @dataProvider rawTextEndTagProvider
+     */
+    public function testRawTextEndTagWithTrailingCharacters($html, $tag)
+    {
+        $dom = $this->html5->loadHTML($html);
+        $this->assertSame(1, $dom->getElementsByTagName('img')->length);
+        $this->assertSame('', $dom->getElementsByTagName($tag)->item(0)->textContent);
+    }
+
     public function testUnknownElements()
     {
         // The : should not have special handling accourding to section 2.9 of the

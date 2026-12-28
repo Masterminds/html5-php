@@ -63,6 +63,28 @@ class ScannerTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertEquals('c', $s->peek());
     }
 
+    public function testEndTagMatches()
+    {
+        foreach (array('</style>', '</style >', '</style/>', "</style\t>", "</style\n>", "</style\f>", '</style x>', '</STYLE>') as $input) {
+            $s = new Scanner($input);
+            $this->assertTrue($s->endTagMatches('style', false), $input);
+            $this->assertSame('<', $s->current(), 'Does not advance');
+        }
+
+        foreach (array('</styles>', '</styl>', '</style', '</style', '<style>', 'style>', '', '</') as $input) {
+            $s = new Scanner($input);
+            $this->assertFalse($s->endTagMatches('style', false), $input);
+        }
+
+        $s = new Scanner('x</style>');
+        $s->consume();
+        $this->assertTrue($s->endTagMatches('style'));
+
+        $s = new Scanner('</STYLE>');
+        $this->assertFalse($s->endTagMatches('style', true));
+        $this->assertTrue($s->endTagMatches('STYLE', true));
+    }
+
     public function testCurrent()
     {
         $s = new Scanner('abc');

@@ -252,8 +252,21 @@ class Tokenizer
             return $this->text($tok);
         }
 
-        $sequence = '</' . $this->untilTag . '>';
-        $txt = $this->readUntilSequence($sequence);
+        $txt = '';
+        while (false !== $this->scanner->current()) {
+            $txt .= $this->scanner->charsUntil('<');
+            if ($this->scanner->endTagMatches($this->untilTag, false)) {
+                $this->events->text($txt);
+                $this->setTextMode(0);
+
+                return $this->endTag();
+            }
+            $txt .= $this->scanner->current();
+            $this->scanner->consume();
+        }
+
+        // If we get here, we hit the EOF.
+        $this->parseError('Unexpected EOF during text read.');
         $this->events->text($txt);
         $this->setTextMode(0);
 
@@ -277,7 +290,7 @@ class Tokenizer
         $txt = '';
 
         $caseSensitive = !Elements::isHtml5Element($this->untilTag);
-        while (false !== $tok && !('<' == $tok && ($this->scanner->sequenceMatches($sequence, $caseSensitive)))) {
+        while (false !== $tok && !('<' == $tok && $this->scanner->endTagMatches($this->untilTag, $caseSensitive))) {
             if ('&' == $tok) {
                 $txt .= $this->decodeCharacterReference();
                 $tok = $this->scanner->current();
@@ -359,7 +372,8 @@ class Tokenizer
             return $this->bogusComment('</');
         }
 
-        $name = $this->scanner->charsUntil("\n\f \t>");
+        // A "/" ends the tag name, as in a start tag: "</br/>" closes "br".
+        $name = $this->scanner->charsUntil("\n\f \t/>");
         $name = self::CONFORMANT_XML === $this->mode ? $name : strtolower($name);
         // Trash whitespace.
         $this->scanner->whitespace();

@@ -883,7 +883,6 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
             '<script><not/><the/><tag></script>' => '<not/><the/><tag>',
             '<script><<<<<<<<</script>' => '<<<<<<<<',
             '<script>hello</script</script>' => 'hello</script',
-            "<script>\nhello</script\n</script>" => "\nhello</script\n",
             '<script>&amp;</script>' => '&amp;',
             '<script><!--not a comment--></script>' => '<!--not a comment-->',
             '<script><![CDATA[not a comment]]></script>' => '<![CDATA[not a comment]]>',
@@ -918,6 +917,73 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertEventEquals('startTag', 'title', $events->get(0));
         $this->assertEventEquals('text', 'Whitespaces are tasty', $events->get(1));
         $this->assertEventEquals('endTag', 'title', $events->get(2));
+    }
+
+    public function rawTextEndTagProvider()
+    {
+        $data = array();
+        foreach (array('script', 'style', 'iframe', 'noembed', 'noframes', 'xmp') as $tag) {
+            foreach (array(
+                'a space' => '</%s >',
+                'a solidus' => '</%s/>',
+                'a tab' => "</%s\t>",
+                'a newline' => "</%s\n>",
+                'a form feed' => "</%s\f>",
+                'an attribute' => '</%s x>',
+                'upper case' => '</' . strtoupper($tag) . '>',
+            ) as $name => $end) {
+                $data["$tag ended by $name"] = array($tag, sprintf($end, $tag));
+            }
+        }
+
+        return $data;
+    }
+
+    /**
+     * @dataProvider rawTextEndTagProvider
+     */
+    public function testRawTextEndsAtEndTagWithTrailingCharacters($tag, $end)
+    {
+        $events = $this->parseRawText($tag, "a$end<img>");
+        $names = array();
+        for ($i = 0; $i < $events->depth(); ++$i) {
+            $event = $events->get($i);
+            if ('error' !== $event['name']) {
+                $names[] = $event['name'] . ':' . (isset($event['data'][0]) ? $event['data'][0] : '');
+            }
+        }
+        $this->assertSame(array('text:a', "endTag:$tag", 'startTag:img'), array_slice($names, 0, 3));
+    }
+
+    public function testRawTextDoesNotEndAtLongerTagName()
+    {
+        $events = $this->parseRawText('style', 'a</styles>b</style>');
+        $this->assertEventEquals('text', 'a</styles>b', $events->get(0));
+        $this->assertEventEquals('endTag', 'style', $events->get(1));
+    }
+
+    public function testRawTextEndTagCutOffByEof()
+    {
+        $events = $this->parseRawText('style', 'a</style');
+        $this->assertEventError($events->get(0));
+        $this->assertEventEquals('text', 'a</style', $events->get(1));
+    }
+
+    private function parseRawText($tag, $input)
+    {
+        list($tok, $events) = $this->createTokenizer($input);
+        $tok->setTextMode(\Masterminds\HTML5\Elements::TEXT_RAW, $tag);
+        $tok->parse();
+
+        return $events;
+    }
+
+    public function testRcdataDoesNotEndAtLongerTagName()
+    {
+        list($tok, $events) = $this->createTokenizer('<title>a</titlex>b</title>');
+        $tok->setTextMode(\Masterminds\HTML5\Elements::TEXT_RCDATA, 'title');
+        $tok->parse();
+        $this->assertEventEquals('text', 'a</titlex>b', $events->get(1));
     }
 
     public function testRcdata()

@@ -444,15 +444,31 @@ class OutputRules implements RulesInterface
             $this->xpath = new \DOMXPath($ele->ownerDocument);
         }
 
-        foreach ($this->xpath->query('namespace::*[not(.=../../namespace::*)]', $ele) as $nsNode) {
-            if (!in_array($nsNode->nodeValue, $this->implicitNamespaces)) {
-                $val = $this->enc((string) $nsNode->nodeValue, true);
-                if ($this->noscriptDepth || 0 === strcasecmp($ele->localName, 'noscript')) {
-                    $val = str_replace('<', '&lt;', $val);
-                }
-
-                $this->wr(' ')->wr($nsNode->nodeName)->wr('="')->wr($val)->wr('"');
+        // libxml walks up to the root to list the namespaces in scope, which is quadratic on
+        // deeply nested markup. A detached copy only holds what the element declares or uses.
+        $parent = $ele->parentNode;
+        foreach ($this->xpath->query('namespace::*', $ele->cloneNode(false)) as $nsNode) {
+            $uri = (string) $nsNode->nodeValue;
+            if (in_array($uri, $this->implicitNamespaces)) {
+                continue;
             }
+
+            // Skip what is already declared above. The document would answer for its root element.
+            if ($parent instanceof \DOMElement) {
+                $inherited = 'xmlns' === $nsNode->nodeName
+                    ? $parent->isDefaultNamespace($uri)
+                    : $parent->lookupNamespaceUri($nsNode->localName) === $uri;
+                if ($inherited) {
+                    continue;
+                }
+            }
+
+            $val = $this->enc($uri, true);
+            if ($this->noscriptDepth || 0 === strcasecmp($ele->localName, 'noscript')) {
+                $val = str_replace('<', '&lt;', $val);
+            }
+
+            $this->wr(' ')->wr($nsNode->nodeName)->wr('="')->wr($val)->wr('"');
         }
     }
 

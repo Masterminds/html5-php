@@ -945,4 +945,62 @@ class OutputRulesTest extends \Masterminds\HTML5\Tests\TestCase
     {
         return array(array('title'), array('textarea'), array('TEXTAREA'), array('script'), array('style'));
     }
+
+    /**
+     * @dataProvider namespaceDeclarationProvider
+     */
+    public function testNamespaceDeclarations($xml, $expected)
+    {
+        $dom = new \DOMDocument();
+        $dom->loadXML($xml);
+
+        $this->assertSame($expected, $this->html5->saveHTML($dom->documentElement));
+    }
+
+    public static function namespaceDeclarationProvider()
+    {
+        return array(
+            'repeated default' => array('<div xmlns="urn:a"><p xmlns="urn:a">t</p></div>', '<div xmlns="urn:a"><p>t</p></div>'),
+            'changed default' => array('<div xmlns="urn:a"><p xmlns="urn:b">t</p></div>', '<div xmlns="urn:a"><p xmlns="urn:b">t</p></div>'),
+            'undeclared default' => array('<div xmlns="urn:a"><p xmlns="">t</p></div>', '<div xmlns="urn:a"><p xmlns="">t</p></div>'),
+            'repeated prefix' => array('<div xmlns:a="urn:a"><p xmlns:a="urn:a">t</p></div>', '<div xmlns:a="urn:a"><p>t</p></div>'),
+            'changed prefix' => array('<div xmlns:a="urn:a"><p xmlns:a="urn:b">t</p></div>', '<div xmlns:a="urn:a"><p xmlns:a="urn:b">t</p></div>'),
+            'new prefix for a known URI' => array('<div xmlns:a="urn:a"><p xmlns:b="urn:a">t</p></div>', '<div xmlns:a="urn:a"><p xmlns:b="urn:a">t</p></div>'),
+        );
+    }
+
+    public function testNamespaceDeclarationsUsedBelowTheRoot()
+    {
+        $dom = new \DOMDocument();
+        $dom->loadXML('<a:r xmlns:a="urn:a" xmlns:b="urn:b"><a:c b:d="1"/></a:r>');
+
+        $result = $this->html5->saveHTML($dom);
+
+        // Declared once on the root element, not repeated on the child that uses them
+        $this->assertSame(1, substr_count($result, 'xmlns:a="urn:a"'));
+        $this->assertSame(1, substr_count($result, 'xmlns:b="urn:b"'));
+    }
+
+    public function testNamespaceLookupOnDeeplyNestedElementsIsNotQuadratic()
+    {
+        $dom = new \DOMDocument();
+        $node = $dom;
+        for ($i = 0; $i < 20000; ++$i) {
+            $node = $node->appendChild($dom->createElement('b'));
+        }
+
+        $stream = fopen('php://temp', 'w');
+        $rules = new OutputRules($stream, $this->html5->getOptions());
+        $namespaceAttrs = $this->getProtectedMethod('namespaceAttrs');
+
+        // Call it directly: serializing this deep recurses further than Xdebug allows
+        $start = microtime(true);
+        for (; $node instanceof \DOMElement; $node = $node->parentNode) {
+            $namespaceAttrs->invoke($rules, $node);
+        }
+
+        $this->assertLessThan(1, microtime(true) - $start);
+        $this->assertSame(0, ftell($stream));
+        fclose($stream);
+    }
 }

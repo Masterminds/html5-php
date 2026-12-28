@@ -367,7 +367,13 @@ class Tokenizer
         // -> parse error
         if (!$this->is_alpha($tok)) {
             $this->parseError("Expected tag name, got '%s'", $tok);
-            if ("\0" == $tok || false === $tok) {
+            // "</" at the end of the input is text.
+            if (false === $tok) {
+                $this->buffer('</');
+
+                return true;
+            }
+            if ("\0" == $tok) {
                 return false;
             }
 

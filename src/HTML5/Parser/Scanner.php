@@ -98,6 +98,38 @@ class Scanner
     }
 
     /**
+     * Check if the upcoming characters are an end tag for the given tag name.
+     *
+     * The name must be followed by whitespace, "/" or ">", so "</style >" and
+     * "</style/>" match but "</styles>" does not. Does not advance the scanner.
+     *
+     * @param string $name          The tag name.
+     * @param bool   $caseSensitive
+     *
+     * @return bool
+     */
+    public function endTagMatches($name, $caseSensitive = true)
+    {
+        // Most "<" are not followed by "/"; rule those out without a substring.
+        $slash = $this->char + 1;
+        if (!isset($this->data[$slash]) || '/' !== $this->data[$slash] || '<' !== $this->data[$this->char]) {
+            return false;
+        }
+
+        $len = strlen($name) + 2;
+        $portion = substr($this->data, $this->char, $len + 1);
+        if (strlen($portion) <= $len) {
+            return false;
+        }
+
+        $matches = $caseSensitive
+            ? 0 === substr_compare($portion, $name, 2, $len - 2)
+            : 0 === substr_compare($portion, $name, 2, $len - 2, true);
+
+        return $matches && false !== strpos("\t\n\f />", $portion[$len]);
+    }
+
+    /**
      * Get the current position.
      *
      * @return int The current intiger byte position.

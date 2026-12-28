@@ -255,7 +255,7 @@ class Tokenizer
         $txt = '';
         while (false !== $this->scanner->current()) {
             $txt .= $this->scanner->charsUntil('<');
-            if ($this->isEndTagFor($this->untilTag, false)) {
+            if ($this->scanner->endTagMatches($this->untilTag, false)) {
                 $this->events->text($txt);
                 $this->setTextMode(0);
 
@@ -271,32 +271,6 @@ class Tokenizer
         $this->setTextMode(0);
 
         return $this->endTag();
-    }
-
-    /**
-     * Check if the scanner is at the end tag that closes a RAW or RCDATA element.
-     *
-     * The tag name must be followed by whitespace, "/" or ">", so "</style >" and
-     * "</style/>" match but "</styles>" does not. Does not advance the scanner.
-     *
-     * @param string $name          The tag name.
-     * @param bool   $caseSensitive
-     *
-     * @return bool
-     */
-    private function isEndTagFor($name, $caseSensitive)
-    {
-        $sequence = '</' . $name;
-        if (!$this->scanner->sequenceMatches($sequence, $caseSensitive)) {
-            return false;
-        }
-
-        $len = strlen($sequence);
-        $this->scanner->consume($len);
-        $next = $this->scanner->current();
-        $this->scanner->unconsume($len);
-
-        return false !== $next && false !== strpos("\t\n\f />", $next);
     }
 
     /**
@@ -316,7 +290,7 @@ class Tokenizer
         $txt = '';
 
         $caseSensitive = !Elements::isHtml5Element($this->untilTag);
-        while (false !== $tok && !('<' == $tok && $this->isEndTagFor($this->untilTag, $caseSensitive))) {
+        while (false !== $tok && !('<' == $tok && $this->scanner->endTagMatches($this->untilTag, $caseSensitive))) {
             if ('&' == $tok) {
                 $txt .= $this->decodeCharacterReference();
                 $tok = $this->scanner->current();

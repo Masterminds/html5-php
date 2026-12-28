@@ -272,6 +272,22 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertEventEquals('comment', '<![CDATA[b>', $events->get(3));
     }
 
+    public function testProcessingInstructionData()
+    {
+        $events = $this->parse('<?foo a? > ?>b');
+        $this->assertEquals(3, $events->depth(), print_r($events, true));
+        $this->assertEquals(array('foo', 'a? > '), $events->get(0)['data']);
+        $this->assertEventEquals('text', 'b', $events->get(1));
+    }
+
+    public function testUnclosedProcessingInstruction()
+    {
+        $events = $this->parse("<?foo a?\n>");
+        $this->assertEquals(3, $events->depth(), print_r($events, true));
+        $this->assertEventError($events->get(0));
+        $this->assertEquals(array('foo', "a?\n>"), $events->get(1)['data']);
+    }
+
     public function testDoctype()
     {
         $good = array(

@@ -985,21 +985,21 @@ class Tokenizer
             return true;
         }
 
-        $data = '';
-        // As long as it's not the case that the next two chars are ? and >.
-        while (!('?' == $this->scanner->current() && '>' == $this->scanner->peek())) {
-            $data .= $this->scanner->current();
+        $start = $this->scanner->position();
+        $end = $this->scanner->find('?>');
+        if (false === $end) {
+            // Read up to the end first, so the error points there.
+            $data = $this->scanner->remainingChars();
+            $this->parseError('Unexpected EOF in processing instruction.');
+            $this->events->processingInstruction($procName, $data);
 
-            $tok = $this->scanner->next();
-            if (false === $tok) {
-                $this->parseError('Unexpected EOF in processing instruction.');
-                $this->events->processingInstruction($procName, $data);
-
-                return true;
-            }
+            return true;
         }
 
-        $this->scanner->consume(2); // Consume the closing tag
+        $data = $this->scanner->slice($start, $end);
+
+        // Consume the data and the closing tag
+        $this->scanner->consume($end - $start + 2);
         $this->events->processingInstruction($procName, $data);
 
         return true;

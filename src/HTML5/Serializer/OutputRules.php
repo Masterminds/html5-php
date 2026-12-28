@@ -9,6 +9,16 @@
 
 namespace Masterminds\HTML5\Serializer;
 
+use Dom\Attr;
+use Dom\CDATASection;
+use Dom\CharacterData;
+use Dom\Document;
+use Dom\Element;
+use Dom\HTMLDocument;
+use Dom\Node;
+use Dom\Text;
+use Dom\XPath;
+use Masterminds\HTML5;
 use Masterminds\HTML5\Elements;
 use Masterminds\HTML5\Parser\DOMTreeBuilder;
 
@@ -237,9 +247,9 @@ class OutputRules implements RulesInterface
 
         if (Elements::isA($name, Elements::TEXT_RAW) && $this->isHtmlContent($ele)) {
             foreach ($ele->childNodes as $child) {
-                if ($child instanceof \DOMCharacterData) {
+                if ($child instanceof \DOMCharacterData || $child instanceof CharacterData) {
                     $this->wr($this->keepInNoscript($child->data));
-                } elseif ($child instanceof \DOMElement) {
+                } elseif ($child instanceof \DOMElement || $child instanceof Element) {
                     $this->element($child);
                 }
             }
@@ -251,9 +261,14 @@ class OutputRules implements RulesInterface
                 $this->outputMode = static::IM_IN_HTML;
             }
 
+            if ('template' === $ele->localName && $ele instanceof Element) {
+                $this->templateContents($ele);
+            }
+
             // The parser ignores the first newline in these elements, so write another one to keep the one in the content.
             if (static::IM_IN_HTML === $this->outputMode && Elements::isA($name, Elements::IGNORE_FIRST_NEWLINE)
-                && $ele->firstChild instanceof \DOMText && "\n" === substr($ele->firstChild->data, 0, 1)
+                && ($ele->firstChild instanceof \DOMText || $ele->firstChild instanceof Text)
+                && "\n" === substr($ele->firstChild->data, 0, 1)
             ) {
                 $this->wr("\n");
             }
@@ -282,10 +297,10 @@ class OutputRules implements RulesInterface
     /**
      * The output mode of an element, given the one of its parent.
      */
-    private function elementMode(\DOMElement $ele, string $name): int
+    private function elementMode($ele, string $name): int
     {
         if (static::IM_IN_HTML !== $this->outputMode) {
-            return 'svg' === $name && $ele->parentNode instanceof \DOMElement && 'annotation-xml' === $ele->parentNode->localName
+            return 'svg' === $name && $this->isElement($ele->parentNode) && 'annotation-xml' === $ele->parentNode->localName
                 ? static::IM_IN_SVG : $this->outputMode;
         }
 
@@ -295,7 +310,7 @@ class OutputRules implements RulesInterface
 
         if ('math' === $name || (('mglyph' === $name || 'malignmark' === $name)
             && DOMTreeBuilder::NAMESPACE_MATHML === $ele->namespaceURI
-            && $ele->parentNode instanceof \DOMElement && Elements::isMathMlTextIntegrationPoint($ele->parentNode->localName))) {
+            && $this->isElement($ele->parentNode) && Elements::isMathMlTextIntegrationPoint($ele->parentNode->localName))) {
             return static::IM_IN_MATHML;
         }
 
@@ -308,7 +323,7 @@ class OutputRules implements RulesInterface
      * The output mode tells how a browser reads the output, the namespace covers
      * elements which are serialized without their ancestors.
      */
-    private function isHtmlContent(\DOMNode $ele): bool
+    private function isHtmlContent($ele): bool
     {
         return static::IM_IN_HTML === $this->outputMode
             && DOMTreeBuilder::NAMESPACE_SVG !== $ele->namespaceURI
@@ -318,11 +333,11 @@ class OutputRules implements RulesInterface
     /**
      * Whether a CDATA section written in HTML mode has to be written as text.
      *
-     * @param \DOMNode|null $parent The parent of the section.
+     * @param \DOMNode|Node|null $parent The parent of the section.
      */
     private function isCdataMarkup($parent): bool
     {
-        if (!$parent instanceof \DOMElement) {
+        if (!$this->isElement($parent)) {
             return true;
         }
 
@@ -336,6 +351,30 @@ class OutputRules implements RulesInterface
             $parent->localName,
             $parent->hasAttribute('encoding') ? $parent->getAttribute('encoding') : null
         );
+    }
+
+    private function isElement($node): bool
+    {
+        return $node instanceof \DOMElement || $node instanceof Element;
+    }
+
+    /**
+     * Write the contents of a \Dom\HTMLDocument template.
+     *
+     * PHP keeps them apart from the child nodes and only gives access to them as markup,
+     * which is parsed again so that they are written by the same rules as everything else.
+     */
+    private function templateContents(Element $ele)
+    {
+        if (!$ele->ownerDocument instanceof HTMLDocument || !$this->isHtmlContent($ele)) {
+            return;
+        }
+
+        $html = $ele->innerHTML;
+        if ('' !== $html) {
+            $html5 = new HTML5();
+            $this->traverser->children($html5->loadHTMLFragment($html)->childNodes);
+        }
     }
 
     /**
@@ -366,14 +405,22 @@ class OutputRules implements RulesInterface
         }
 
         // This encodes CDATA.
-        $this->wr($this->keepInNoscript($ele->ownerDocument->saveXML($ele)));
+        // saveXML() of the new DOM writes in the encoding of the document, while the output is UTF-8.
+        $markup = $ele instanceof CDATASection
+            ? '<![CDATA[' . str_replace(']]>', ']]]]><![CDATA[>', $ele->data) . ']]>'
+            : $ele->ownerDocument->saveXML($ele);
+
+        $this->wr($this->keepInNoscript($markup));
     }
 
     public function comment($ele)
     {
         // These produce identical output.
         // $this->wr('<!--')->wr($ele->data)->wr('-->');
-        $this->wr($this->keepInNoscript($ele->ownerDocument->saveXML($ele)));
+        // Except for the new DOM, where saveXML() writes in the encoding of the document.
+        $markup = $ele instanceof CharacterData ? '<!--' . $ele->data . '-->' : $ele->ownerDocument->saveXML($ele);
+
+        $this->wr($this->keepInNoscript($markup));
     }
 
     /**
@@ -406,18 +453,26 @@ class OutputRules implements RulesInterface
      */
     protected function namespaceAttrs($ele)
     {
-        if (!$this->xpath || $this->xpath->document !== $ele->ownerDocument) {
-            $this->xpath = new \DOMXPath($ele->ownerDocument);
-        }
+        $isLegacyDocument = static::isLegacyDocument($ele);
 
-        foreach ($this->xpath->query('namespace::*[not(.=../../namespace::*)]', $ele) as $nsNode) {
-            if (!in_array($nsNode->nodeValue, $this->implicitNamespaces)) {
-                $val = $this->enc((string) $nsNode->nodeValue, true);
-                if ($this->noscriptDepth || 0 === strcasecmp($ele->localName, 'noscript')) {
-                    $val = str_replace('<', '&lt;', $val);
+        // Finding namespace in new \Dom\Document will cause error message:
+        // DOMException: The namespace axis is not well-defined in the living DOM specification.
+        // Use Dom\Element::getInScopeNamespaces() or Dom\Element::getDescendantNamespaces() instead.
+        if ($isLegacyDocument) {
+            // TODO: Fix the namespace attrs writing.
+            if (!$this->xpath || $this->xpath->document !== $ele->ownerDocument) {
+                $this->xpath = new \DOMXPath($ele->ownerDocument);
+            }
+
+            foreach ($this->xpath->query('namespace::*[not(.=../../namespace::*)]', $ele) as $nsNode) {
+                if (!in_array($nsNode->nodeValue, $this->implicitNamespaces)) {
+                    $val = $this->enc((string) $nsNode->nodeValue, true);
+                    if ($this->noscriptDepth || 0 === strcasecmp($ele->localName, 'noscript')) {
+                        $val = str_replace('<', '&lt;', $val);
+                    }
+
+                    $this->wr(' ')->wr($nsNode->nodeName)->wr('="')->wr($val)->wr('"');
                 }
-
-                $this->wr(' ')->wr($nsNode->nodeName)->wr('="')->wr($val)->wr('"');
             }
         }
     }
@@ -485,13 +540,24 @@ class OutputRules implements RulesInterface
 
             $this->wr(' ')->wr($name);
 
-            if ((isset($val) && '' !== $val) || $this->nonBooleanAttribute($node)) {
+            // nonBooleanAttribute() keeps its \DOMAttr signature for the classes overriding it.
+            if ((isset($val) && '' !== $val)
+                || ($node instanceof Attr ? $this->matchesNonBooleanRule($node) : $this->nonBooleanAttribute($node))
+            ) {
                 $this->wr('="')->wr($val)->wr('"');
             }
         }
     }
 
     protected function nonBooleanAttribute(\DOMAttr $attr)
+    {
+        return $this->matchesNonBooleanRule($attr);
+    }
+
+    /**
+     * @param \DOMAttr|Attr $attr
+     */
+    private function matchesNonBooleanRule($attr): bool
     {
         $ele = $attr->ownerElement;
         foreach ($this->nonBooleanAttributes as $rule) {
@@ -531,10 +597,17 @@ class OutputRules implements RulesInterface
         return false;
     }
 
-    private function getXPath(\DOMNode $node)
+    /**
+     * @param Node|\DOMNode $node
+     *
+     * @return XPath|\DOMXPath
+     */
+    private function getXPath($node)
     {
-        if (!$this->xpath) {
-            $this->xpath = new \DOMXPath($node->ownerDocument);
+        if (!$this->xpath || $this->xpath->document !== $node->ownerDocument) {
+            $this->xpath = static::isLegacyDocument($node)
+                ? new \DOMXPath($node->ownerDocument)
+                : new XPath($node->ownerDocument);
         }
 
         return $this->xpath;
@@ -546,7 +619,7 @@ class OutputRules implements RulesInterface
      * Tags for HTML, MathML, and SVG are in the local name. Otherwise, use the
      * qualified name (8.3).
      *
-     * @param \DOMNode $ele The element being written.
+     * @param Node|\DOMNode $ele The element being written.
      */
     protected function closeTag($ele)
     {
@@ -666,5 +739,23 @@ class OutputRules implements RulesInterface
         }
 
         return strtr($text, $replace);
+    }
+
+    /**
+     * @param Node|\DOMNode $node
+     *
+     * @return  bool
+     */
+    protected static function isLegacyDocument($node)
+    {
+        if ($node instanceof Document) {
+            return false;
+        }
+
+        if ($node instanceof \DOMDocument) {
+            return true;
+        }
+
+        return $node->ownerDocument instanceof \DOMDocument;
     }
 }

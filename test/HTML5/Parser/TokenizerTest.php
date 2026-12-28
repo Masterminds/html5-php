@@ -230,6 +230,10 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
             '<!---- -' => '-- ',
             '<!-- a -x-' => ' a -x',
             '<!-- a --!x' => ' a --!x',
+            // A newline after the dashes keeps them in the comment.
+            "<!-- a -\n" => " a -\n",
+            "<!-- a --\n" => " a --\n",
+            "<!-- a --!\n" => " a --!\n",
         );
         foreach ($fail as $test => $expected) {
             $events = $this->parse($test);

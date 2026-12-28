@@ -720,7 +720,7 @@ class Tokenizer
 
         // At the end of the input, a "-", "--" or "--!" that could have started "-->" is not part of the comment.
         if (false === $this->scanner->current()) {
-            $comment = preg_replace('/(--!|--?)$/', '', $comment);
+            $comment = preg_replace('/(--!|--?)\z/', '', $comment);
         }
 
         $this->events->comment($comment);

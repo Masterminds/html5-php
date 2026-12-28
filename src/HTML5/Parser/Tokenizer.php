@@ -424,6 +424,7 @@ class Tokenizer
 
         do {
             $this->scanner->whitespace();
+            $this->simpleAttributes($attributes);
             $this->attribute($attributes);
         } while (!$this->isTagEnd($selfClose));
 
@@ -436,6 +437,26 @@ class Tokenizer
         $this->scanner->consume();
 
         return true;
+    }
+
+    /**
+     * Consume the attributes written in the most common way: name="value", with an ASCII name
+     * and no character reference in the value.
+     *
+     * This is a shortcut to speed up parsing. It stops at the first attribute written in any
+     * other way, which is left to attribute().
+     *
+     * @param string[] $attributes
+     */
+    private function simpleAttributes(array &$attributes)
+    {
+        while (null !== $match = $this->scanner->matchPattern('/\G([a-zA-Z][a-zA-Z0-9_:-]*+)="([^"&\0]*+)"[ \n\t\f]*+/')) {
+            $name = strtolower($match[1]);
+            // The first one wins, also when it has no value.
+            if (!array_key_exists($name, $attributes)) {
+                $attributes[$name] = $match[2];
+            }
+        }
     }
 
     /**

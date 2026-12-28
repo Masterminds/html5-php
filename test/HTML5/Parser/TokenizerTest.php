@@ -830,6 +830,62 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
         );
         $this->isAllGood('startTag', 2, $good);
 
+        // Double quoted values without character references take a shortcut, which can be mixed
+        // with the other ways of writing attributes.
+        $mixed = array(
+            '<foo a="1"b="2">' => array(
+                'foo',
+                array(
+                    'a' => '1',
+                    'b' => '2',
+                ),
+                false,
+            ),
+            '<foo A="1" data-b="" xml:lang="en"/>' => array(
+                'foo',
+                array(
+                    'a' => '1',
+                    'data-b' => '',
+                    'xml:lang' => 'en',
+                ),
+                true,
+            ),
+            '<foo a="1" b c="3" d=4 e="&amp;" f="6">' => array(
+                'foo',
+                array(
+                    'a' => '1',
+                    'b' => null,
+                    'c' => '3',
+                    'd' => '4',
+                    'e' => '&',
+                    'f' => '6',
+                ),
+                false,
+            ),
+            '<foo a a="1">' => array(
+                'foo',
+                array(
+                    'a' => null,
+                ),
+                false,
+            ),
+            '<foo a="1" A="2">' => array(
+                'foo',
+                array(
+                    'a' => '1',
+                ),
+                false,
+            ),
+            '<foo a="<b>\'">' => array(
+                'foo',
+                array(
+                    'a' => "<b>'",
+                ),
+                false,
+            ),
+        );
+        $this->isAllGood('startTag', 2, $mixed);
+
         // Self-closing tags.
         $withEnd = array(
             '<foo bar="baz"/>' => array(

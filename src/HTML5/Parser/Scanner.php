@@ -73,6 +73,23 @@ class Scanner
     }
 
     /**
+     * Consume the chars matching a regular expression at the current position.
+     *
+     * @param string $pattern A pattern anchored with "\G".
+     *
+     * @return string[]|null The match and its groups, or null if there is none and nothing was consumed.
+     */
+    public function matchPattern($pattern)
+    {
+        if (1 !== preg_match($pattern, $this->data, $match, 0, $this->char)) {
+            return null;
+        }
+        $this->char += strlen($match[0]);
+
+        return $match;
+    }
+
+    /**
      * Check if upcomming chars match the given sequence.
      *
      * This will read the stream for the $sequence. If it's

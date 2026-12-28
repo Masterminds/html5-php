@@ -4,6 +4,7 @@ namespace Masterminds\HTML5\Serializer;
 
 use Dom\Document;
 use Dom\DocumentFragment;
+use Dom\HTMLCollection;
 use Dom\NodeList;
 
 /**
@@ -73,7 +74,7 @@ class Traverser
                 $this->children($this->dom->childNodes);
             }
         }        // If NodeList, loop
-        elseif ($this->dom instanceof \DOMNodeList || $this->dom instanceof NodeList) {
+        elseif ($this->dom instanceof \DOMNodeList || $this->dom instanceof NodeList || $this->dom instanceof HTMLCollection) {
             // If this is a NodeList of DOMDocuments this will not work.
             $this->children($this->dom);
         }         // Else assume this is a DOMNode-like datastructure.

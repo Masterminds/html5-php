@@ -539,6 +539,20 @@ class Html5Test extends TestCase
         $this->assertMatchesRegularExpression('|div>div>div|', $res);
     }
 
+    public function testXmpIsRawText()
+    {
+        // Character references are not decoded inside xmp.
+        $dom = $this->html5->loadHTMLFragment('<xmp>a &amp; b &lt;i&gt; <b>c</b></xmp>');
+        $this->assertSame('a &amp; b &lt;i&gt; <b>c</b>', $dom->firstChild->textContent);
+
+        // The text is written back as it is, like for script and style.
+        $res = $this->cycleFragment('<xmp>a &amp; b &lt;i&gt; <b>c</b></xmp>');
+        $this->assertSame('<xmp>a &amp; b &lt;i&gt; <b>c</b></xmp>', $res);
+
+        $res = $this->cycle('<p>x<xmp><p>1 < 2</p></xmp>');
+        $this->assertMatchesRegularExpression('|<p>x</p><xmp><p>1 < 2</p></xmp>|', $res);
+    }
+
     public function testEntities()
     {
         $res = $this->cycle('<a>Apples &amp; bananas.</a>');

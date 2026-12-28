@@ -146,6 +146,7 @@ class Tokenizer
                 $this->parseError('Illegal tag opening');
                 $this->text('<');
                 $this->scanner->unconsume();
+
                 return;
             }
 

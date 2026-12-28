@@ -138,6 +138,11 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
             '<![CDATA[hellooooo hello' => '[CDATA[hellooooo hello',
             '<? Hello World ?>' => '? Hello World ?',
             '<? Hello World' => '? Hello World',
+            '<?>' => '?',
+            '<??>' => '??',
+            '<?foo>' => '?foo',
+            '<?a-b>' => '?a-b',
+            '<?  a>' => '?  a',
             '<!DOC>' => 'DOC',
             '<!-x' => '-x',
         );

@@ -10,6 +10,7 @@
 namespace Masterminds\HTML5\Serializer;
 
 use Masterminds\HTML5\Elements;
+use Masterminds\HTML5\Parser\DOMTreeBuilder;
 
 /**
  * Generate the output html5 based on element rules.
@@ -215,12 +216,13 @@ class OutputRules implements RulesInterface
         }
 
         // If we are in SVG or MathML there is special handling.
-        // Using if/elseif instead of switch because it's faster in PHP.
-        if ('svg' == $name) {
-            $this->outputMode = static::IM_IN_SVG;
+        $previousMode = $this->outputMode;
+        // Checked here to spare plain HTML elements the method call
+        if (static::IM_IN_HTML !== $previousMode || 'svg' === $name || 'math' === $name || 'mglyph' === $name || 'malignmark' === $name) {
+            $this->outputMode = $this->elementMode($ele, $name);
+        }
+        if ('svg' === $name) {
             $name = Elements::normalizeSvgElement($name);
-        } elseif ('math' == $name) {
-            $this->outputMode = static::IM_IN_MATHML;
         }
 
         $isNoscript = 0 === strcasecmp($ele->localName, 'noscript');
@@ -233,7 +235,7 @@ class OutputRules implements RulesInterface
         // The tag is already self-closed (`<svg />` or `<math />`) in `openTag` if there are no child nodes.
         $handledAsVoidTag = $this->outputMode !== static::IM_IN_HTML && !$ele->hasChildNodes();
 
-        if (Elements::isA($name, Elements::TEXT_RAW)) {
+        if (Elements::isA($name, Elements::TEXT_RAW) && $this->isRawText($ele)) {
             foreach ($ele->childNodes as $child) {
                 if ($child instanceof \DOMCharacterData) {
                     $this->wr($this->keepInNoscript($child->data));
@@ -242,6 +244,13 @@ class OutputRules implements RulesInterface
                 }
             }
         } else {
+            $mode = $this->outputMode;
+            if (static::IM_IN_HTML !== $mode && Elements::isHtmlIntegrationPoint(
+                static::IM_IN_SVG === $mode, $name, $ele->hasAttribute('encoding') ? $ele->getAttribute('encoding') : null
+            )) {
+                $this->outputMode = static::IM_IN_HTML;
+            }
+
             // The parser ignores the first newline in these elements, so write another one to keep the one in the content.
             if (static::IM_IN_HTML === $this->outputMode && Elements::isA($name, Elements::IGNORE_FIRST_NEWLINE)
                 && $ele->firstChild instanceof \DOMText && "\n" === substr($ele->firstChild->data, 0, 1)
@@ -254,10 +263,7 @@ class OutputRules implements RulesInterface
                 $this->traverser->children($ele->childNodes);
             }
 
-            // Close out the SVG or MathML special handling.
-            if ('svg' == $name || 'math' == $name) {
-                $this->outputMode = static::IM_IN_HTML;
-            }
+            $this->outputMode = $mode;
         }
 
         if ($isNoscript) {
@@ -268,6 +274,45 @@ class OutputRules implements RulesInterface
         if (!$handledAsVoidTag && !Elements::isA($name, Elements::VOID_TAG)) {
             $this->closeTag($ele);
         }
+
+        // Close out the SVG or MathML special handling.
+        $this->outputMode = $previousMode;
+    }
+
+    /**
+     * The output mode of an element, given the one of its parent.
+     */
+    private function elementMode(\DOMElement $ele, string $name): int
+    {
+        if (static::IM_IN_HTML !== $this->outputMode) {
+            return 'svg' === $name && $ele->parentNode instanceof \DOMElement && 'annotation-xml' === $ele->parentNode->localName
+                ? static::IM_IN_SVG : $this->outputMode;
+        }
+
+        if ('svg' === $name) {
+            return static::IM_IN_SVG;
+        }
+
+        if ('math' === $name || (('mglyph' === $name || 'malignmark' === $name)
+            && DOMTreeBuilder::NAMESPACE_MATHML === $ele->namespaceURI
+            && $ele->parentNode instanceof \DOMElement && Elements::isMathMlTextIntegrationPoint($ele->parentNode->localName))) {
+            return static::IM_IN_MATHML;
+        }
+
+        return static::IM_IN_HTML;
+    }
+
+    /**
+     * Whether the content of a raw text element is written unescaped. SVG and MathML elements have no raw text.
+     *
+     * The output mode tells how a browser reads the output, the namespace covers
+     * elements which are serialized without their ancestors.
+     */
+    private function isRawText(\DOMNode $ele): bool
+    {
+        return static::IM_IN_HTML === $this->outputMode
+            && DOMTreeBuilder::NAMESPACE_SVG !== $ele->namespaceURI
+            && DOMTreeBuilder::NAMESPACE_MATHML !== $ele->namespaceURI;
     }
 
     /**
@@ -277,7 +322,7 @@ class OutputRules implements RulesInterface
      */
     public function text($ele)
     {
-        if (isset($ele->parentNode) && isset($ele->parentNode->tagName) && Elements::isA($ele->parentNode->localName, Elements::TEXT_RAW)) {
+        if (isset($ele->parentNode) && isset($ele->parentNode->tagName) && Elements::isA($ele->parentNode->localName, Elements::TEXT_RAW) && $this->isRawText($ele->parentNode)) {
             $this->wr($this->keepInNoscript($ele->data));
 
             return;

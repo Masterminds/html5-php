@@ -6,6 +6,7 @@
 
 namespace Masterminds\HTML5\Tests\Parser;
 
+use Masterminds\HTML5;
 use Masterminds\HTML5\Parser\DOMTreeBuilder;
 use Masterminds\HTML5\Parser\Scanner;
 use Masterminds\HTML5\Parser\Tokenizer;
@@ -829,5 +830,81 @@ EOM;
             libxml_use_internal_errors($previous);
             restore_error_handler();
         }
+    }
+
+    /**
+     * @dataProvider foreignContentProvider
+     */
+    public function testRawTextDependsOnForeignContent($html, $expected, array $options = array())
+    {
+        $html5 = new HTML5($options);
+
+        $this->assertSame($expected, $html5->saveHTML($html5->loadHTMLFragment($html)));
+    }
+
+    public static function foreignContentProvider()
+    {
+        $img = '<img src=x>';
+        $out = '<img src="x">';
+        $text = '&lt;img src=x&gt;';
+
+        return array(
+            'svg style holds markup' => array('<svg><style>' . $img . '</style></svg>', '<svg><style /></svg>' . $out),
+            'math style holds elements' => array('<math><style><g></g></style></math>', '<math><style><g /></style></math>'),
+            'svg script holds text' => array('<svg><script>a&lt;b</script></svg>', '<svg><script>a&lt;b</script></svg>'),
+            'svg title holds no rcdata' => array(
+                '<svg><title><p><!--</title>' . $img . '--></p></title></svg>',
+                '<svg><title><p><!--</title>' . $img . '--></p></title></svg>',
+            ),
+            'style in foreignObject is raw text' => array(
+                '<svg><foreignObject><style>' . $img . '</style></foreignObject></svg>',
+                '<svg><foreignObject><style>' . $img . '</style></foreignObject></svg>',
+            ),
+            'style in annotation-xml with html is raw text' => array(
+                '<math><annotation-xml encoding="TEXT/HTML"><style>' . $img . '</style></annotation-xml></math>',
+                '<math><annotation-xml encoding="TEXT/HTML"><style>' . $img . '</style></annotation-xml></math>',
+            ),
+            'style in annotation-xml holds markup' => array(
+                '<math><annotation-xml><style><g></g></style></annotation-xml></math>',
+                '<math><annotation-xml><style><g /></style></annotation-xml></math>',
+            ),
+            'style in mi is raw text' => array(
+                '<math><mi><style>' . $img . '</style></mi></math>',
+                '<math><mi><style>' . $img . '</style></mi></math>',
+            ),
+            'style in mglyph in mi is not raw text' => array(
+                '<math><mi><mglyph><style>&lt;img src=x&gt;</style></mglyph></mi></math>',
+                '<math><mi><mglyph><style>' . $text . '</style></mglyph></mi></math>',
+            ),
+            'math in svg stays svg' => array(
+                '<svg><math><mi><style>&lt;img src=x&gt;</style></mi></math></svg>',
+                '<svg><math><mi><style>' . $text . '</style></mi></math></svg>',
+            ),
+            'still svg after a nested svg' => array(
+                '<svg><svg></svg><style>&lt;img src=x&gt;</style></svg>',
+                '<svg><svg /><style>' . $text . '</style></svg>',
+            ),
+            'html tag ends svg' => array(
+                '<svg><g><p></p><style>' . $img . '</style>',
+                '<svg><g /></svg><p></p><style>' . $img . '</style>',
+            ),
+            'font with color ends svg' => array('<svg><font color=red>a</font>', '<svg /><font color="red">a</font>'),
+            'font without attributes stays in svg' => array('<svg><font></font></svg>', '<svg><font /></svg>'),
+            'self closed foreign style' => array('<svg><style/>a</svg>', '<svg><style />a</svg>'),
+            'without html namespaces' => array(
+                '<svg><style>&lt;img src=x&gt;</style></svg>',
+                '<svg><style>' . $text . '</style></svg>',
+                array('disable_html_ns' => true),
+            ),
+        );
+    }
+
+    public function testHtmlIntegrationPointHoldsHtmlElements()
+    {
+        $doc = $this->parse('<!DOCTYPE html><html><body><svg><foreignObject><div></div></foreignObject><g></g></svg></body></html>');
+
+        $this->assertSame(DOMTreeBuilder::NAMESPACE_SVG, $doc->getElementsByTagName('foreignObject')->item(0)->namespaceURI);
+        $this->assertSame(DOMTreeBuilder::NAMESPACE_HTML, $doc->getElementsByTagName('div')->item(0)->namespaceURI);
+        $this->assertSame(DOMTreeBuilder::NAMESPACE_SVG, $doc->getElementsByTagName('g')->item(0)->namespaceURI);
     }
 }

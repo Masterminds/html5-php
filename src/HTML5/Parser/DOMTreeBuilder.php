@@ -46,6 +46,17 @@ class DOMTreeBuilder implements EventHandler
 
     const OPT_IMPLICIT_NS = 'implicit_namespaces';
 
+    /*
+     * Keys of the $nsStack entries which describe the content being parsed. They hold a space,
+     * so they cannot clash with a namespace prefix.
+     */
+
+    // The namespace of the surrounding SVG or MathML content, unset or null in HTML content
+    private const FOREIGN_CONTENT = ' foreign';
+
+    // The MathML text integration point whose content is being parsed
+    private const TEXT_INTEGRATION_POINT = ' text';
+
     /**
      * Holds the HTML5 element names that causes a namespace switch.
      *
@@ -298,10 +309,16 @@ class DOMTreeBuilder implements EventHandler
             $this->parseError('No DOCTYPE specified.');
         }
 
+        $foreign = $this->foreignContent();
+        if (null !== $foreign && Elements::isForeignContentBreakout(strtolower($name), $attributes)) {
+            $this->closeForeignContent();
+            $foreign = $this->foreignContent();
+        }
+
         // SPECIAL TAG HANDLING:
         // Spec says do this, and "don't ask."
         // find the spec where this is defined... looks problematic
-        if ('image' === $name && !($this->insertMode === static::IM_IN_SVG || $this->insertMode === static::IM_IN_MATHML)) {
+        if ('image' === $name && null === $foreign) {
             $name = 'img';
         }
 
@@ -359,12 +376,26 @@ class DOMTreeBuilder implements EventHandler
         }
 
         $pushes = 0;
-        // when we found a tag thats appears inside $nsRoots, we have to switch the defalut namespace
-        if (isset($this->nsRoots[$lname]) && $this->nsStack[0][''] !== $this->nsRoots[$lname]) {
-            array_unshift($this->nsStack, array(
-                '' => $this->nsRoots[$lname],
-            ) + $this->nsStack[0]);
-            ++$pushes;
+        // The autoclosing above may have left the SVG or MathML content
+        $foreign = $this->foreignContent();
+        // <mglyph> and <malignmark> stay MathML elements in a text integration point
+        $isMathMlGlyph = ('mglyph' === $lname || 'malignmark' === $lname)
+            && isset($this->nsStack[0][self::TEXT_INTEGRATION_POINT])
+            && $this->nsStack[0][self::TEXT_INTEGRATION_POINT] === $this->current;
+
+        // when we found a tag thats appears inside $nsRoots, we have to switch the defalut namespace.
+        // In SVG and MathML content only an <svg> directly inside <annotation-xml> does.
+        $root = $isMathMlGlyph ? 'math' : $lname;
+        if (isset($this->nsRoots[$root]) && (null === $foreign || ('svg' === $root && self::NAMESPACE_MATHML === $foreign
+            && $this->current instanceof \DOMElement && 'annotation-xml' === $this->current->tagName))) {
+            $foreign = 'html' === $root ? null : $this->nsRoots[$root];
+            if ($this->nsStack[0][''] !== $this->nsRoots[$root] || null !== $foreign) {
+                array_unshift($this->nsStack, array(
+                    '' => $this->nsRoots[$root],
+                    self::FOREIGN_CONTENT => $foreign,
+                ) + $this->nsStack[0]);
+                ++$pushes;
+            }
         }
         $needsWorkaround = false;
         if (isset($this->options['xmlNamespaces']) && $this->options['xmlNamespaces']) {
@@ -418,6 +449,21 @@ class DOMTreeBuilder implements EventHandler
 
         if (Elements::isA($lname, Elements::BLOCK_ONLY_INLINE)) {
             $this->onlyInline = $lname;
+        }
+
+        // The children of an integration point are HTML, the element itself is not
+        if (null !== $foreign && Elements::isHtmlIntegrationPoint(
+            self::NAMESPACE_SVG === $foreign, $lname, isset($attributes['encoding']) ? $attributes['encoding'] : null
+        )) {
+            $content = array(
+                '' => self::NAMESPACE_HTML,
+                self::FOREIGN_CONTENT => null,
+            );
+            if (self::NAMESPACE_MATHML === $foreign && Elements::isMathMlTextIntegrationPoint($lname)) {
+                $content[self::TEXT_INTEGRATION_POINT] = $ele;
+            }
+            array_unshift($this->nsStack, $content + $this->nsStack[0]);
+            ++$pushes;
         }
 
         // When we add some namespacess, we have to track them. Later, when "endElement" is invoked, we have to remove them.
@@ -479,7 +525,7 @@ class DOMTreeBuilder implements EventHandler
             // Self-closing tags should only be respected on foreign elements
             // (and are implied on void elements)
             // See: https://www.w3.org/TR/html5/syntax.html#start-tags
-            if (Elements::isHtml5Element($name)) {
+            if (null === $foreign && Elements::isHtml5Element($name)) {
                 $selfClosing = false;
             }
         }
@@ -517,7 +563,10 @@ class DOMTreeBuilder implements EventHandler
 
         // Return the element mask, which the tokenizer can then use to set
         // various processing rules.
-        return Elements::element($name);
+        $mask = Elements::element($name);
+
+        // SVG and MathML elements have no raw text: <style> in <svg> holds markup
+        return null === $foreign ? $mask : $mask & ~(Elements::TEXT_RAW | Elements::TEXT_RCDATA);
     }
 
     public function endTag($name)
@@ -691,6 +740,28 @@ class DOMTreeBuilder implements EventHandler
     protected function quirksTreeResolver($name)
     {
         throw new \Exception('Not implemented.');
+    }
+
+    /**
+     * The namespace of the SVG or MathML content being parsed, or null in HTML content.
+     */
+    private function foreignContent(): ?string
+    {
+        return isset($this->nsStack[0][self::FOREIGN_CONTENT]) ? $this->nsStack[0][self::FOREIGN_CONTENT] : null;
+    }
+
+    /**
+     * Close the open SVG and MathML elements, up to the closest HTML content.
+     */
+    private function closeForeignContent(): void
+    {
+        while ($this->current instanceof \DOMElement && null !== $this->foreignContent()) {
+            $this->autoclose($this->current->tagName);
+        }
+
+        if (null === $this->foreignContent()) {
+            $this->insertMode = static::IM_IN_BODY;
+        }
     }
 
     /**

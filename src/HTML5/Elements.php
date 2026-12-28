@@ -514,6 +514,60 @@ class Elements
     }
 
     /**
+     * Test if a start tag ends SVG and MathML content, see "the rules for parsing tokens in foreign content".
+     *
+     * @param string $name       The lower case name of the element.
+     * @param array  $attributes The attributes of the start tag.
+     *
+     * @return bool
+     */
+    public static function isForeignContentBreakout($name, $attributes = array())
+    {
+        if ('font' === $name) {
+            return isset($attributes['color']) || isset($attributes['face']) || isset($attributes['size']);
+        }
+
+        return isset(static::$foreignContentBreakout[$name]);
+    }
+
+    /**
+     * Test if the content of a MathML element is parsed as HTML, except for mglyph and malignmark.
+     *
+     * @param string $name The name of the element.
+     *
+     * @return bool
+     */
+    public static function isMathMlTextIntegrationPoint($name)
+    {
+        return in_array(strtolower($name), array('mi', 'mo', 'mn', 'ms', 'mtext'), true);
+    }
+
+    /**
+     * Test if the content of an SVG or MathML element is parsed as HTML.
+     *
+     * @param bool        $isSvg    True for an SVG element, false for a MathML one.
+     * @param string      $name     The name of the element.
+     * @param string|null $encoding The "encoding" attribute of the element.
+     *
+     * @return bool
+     */
+    public static function isHtmlIntegrationPoint($isSvg, $name, $encoding = null)
+    {
+        $name = strtolower($name);
+        if ($isSvg) {
+            return 'foreignobject' === $name || 'desc' === $name || 'title' === $name;
+        }
+
+        if ('annotation-xml' === $name) {
+            $encoding = strtolower((string) $encoding);
+
+            return 'text/html' === $encoding || 'application/xhtml+xml' === $encoding;
+        }
+
+        return static::isMathMlTextIntegrationPoint($name);
+    }
+
+    /**
      * Test if an element is a valid html5 element.
      *
      * @param string $name The name of the element.
@@ -642,4 +696,56 @@ class Elements
 
         return $name;
     }
+
+    /**
+     * The HTML start tags which end SVG and MathML content.
+     *
+     * @var array
+     */
+    private static $foreignContentBreakout = array(
+        'b' => true,
+        'big' => true,
+        'blockquote' => true,
+        'body' => true,
+        'br' => true,
+        'center' => true,
+        'code' => true,
+        'dd' => true,
+        'div' => true,
+        'dl' => true,
+        'dt' => true,
+        'em' => true,
+        'embed' => true,
+        'h1' => true,
+        'h2' => true,
+        'h3' => true,
+        'h4' => true,
+        'h5' => true,
+        'h6' => true,
+        'head' => true,
+        'hr' => true,
+        'i' => true,
+        'img' => true,
+        'li' => true,
+        'listing' => true,
+        'menu' => true,
+        'meta' => true,
+        'nobr' => true,
+        'ol' => true,
+        'p' => true,
+        'pre' => true,
+        'ruby' => true,
+        's' => true,
+        'small' => true,
+        'span' => true,
+        'strong' => true,
+        'strike' => true,
+        'sub' => true,
+        'sup' => true,
+        'table' => true,
+        'tt' => true,
+        'u' => true,
+        'ul' => true,
+        'var' => true,
+    );
 }

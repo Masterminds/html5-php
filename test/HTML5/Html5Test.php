@@ -679,7 +679,7 @@ class Html5Test extends TestCase
         $this->assertCount(0, $this->html5->getErrors());
 
         $out = $this->html5->saveHTML($doc);
-        $this->assertRegExp('|' . preg_quote($expected, '|') . '|', $out);
+        $this->assertStringContainsString($expected, $out);
     }
 
     /**

@@ -467,7 +467,7 @@ class DOMTreeBuilderTest extends \Masterminds\HTML5\Tests\TestCase
         $doc = $this->parse($html);
 
         $this->assertContains('Line 0, Col 0: Unexpected body tag outside of body context.', $this->errors);
-        $this->assertXmlStringEqualsXmlString($doc, '<html xmlns="http://www.w3.org/1999/xhtml"><head/><body>Footest</body></html>');
+        $this->assertXmlStringEqualsXmlString('<html xmlns="http://www.w3.org/1999/xhtml"><head/><body>Footest</body></html>', $doc->saveXML());
     }
 
     public function testHeadInBodyTriggersParseError()
@@ -476,7 +476,7 @@ class DOMTreeBuilderTest extends \Masterminds\HTML5\Tests\TestCase
         $doc = $this->parse($html);
 
         $this->assertContains('Line 0, Col 0: Unexpected head tag outside of head context.', $this->errors);
-        $this->assertXmlStringEqualsXmlString($doc, '<html xmlns="http://www.w3.org/1999/xhtml"><head/><body>test</body></html>');
+        $this->assertXmlStringEqualsXmlString('<html xmlns="http://www.w3.org/1999/xhtml"><head/><body>test</body></html>', $doc->saveXML());
     }
 
     public function testBodyInBodyTriggersParseError()
@@ -485,7 +485,73 @@ class DOMTreeBuilderTest extends \Masterminds\HTML5\Tests\TestCase
         $doc = $this->parse($html);
 
         $this->assertContains('Line 0, Col 0: Unexpected body tag outside of body context.', $this->errors);
-        $this->assertXmlStringEqualsXmlString($doc, '<html xmlns="http://www.w3.org/1999/xhtml"><head/><body>testba<br/>z</body></html>');
+        $this->assertXmlStringEqualsXmlString('<html xmlns="http://www.w3.org/1999/xhtml"><head/><body>testba<br/>z</body></html>', $doc->saveXML());
+    }
+
+    /**
+     * @dataProvider omittedBodyTagProvider
+     */
+    public function testOmittedBodyTag($html, $expected)
+    {
+        $doc = $this->parse($html);
+
+        $this->assertXmlStringEqualsXmlString(
+            '<html xmlns="http://www.w3.org/1999/xhtml">' . $expected . '</html>',
+            $doc->saveXML($doc->documentElement)
+        );
+    }
+
+    public static function omittedBodyTagProvider()
+    {
+        $d = '<!DOCTYPE html>';
+
+        return array(
+            'text only' => array('Aaa<br>Bbb', '<head/><body>Aaa<br/>Bbb</body>'),
+            'leading space' => array('  Aaa', '<head/><body>Aaa</body>'),
+            'zero' => array($d . '<html>0', '<head/><body>0</body>'),
+            'text after head' => array($d . '<head></head> Foo', '<head/> <body>Foo</body>'),
+            'element after head' => array($d . '<head></head><p>a</p>', '<head/><body><p>a</p></body>'),
+            'head content after head' => array(
+                $d . '<head></head><meta a="1"><body class="c">x',
+                '<head/><meta a="1"/><body class="c">x</body>',
+            ),
+            'end head only' => array($d . '</head>x', '<head/><body>x</body>'),
+            'body after title without head' => array(
+                $d . '<title>t</title><body class="c">x',
+                '<title>t</title><body class="c">x</body>',
+            ),
+            'head after meta' => array($d . '<meta a="1"><head></head>', '<meta a="1"/><head/>'),
+            'body after implied body' => array(
+                'foo<body class="c" id="i">bar<body class="d" lang="en">',
+                '<head/><body class="c" id="i" lang="en">foobar</body>',
+            ),
+            'head after implied body' => array('x<head><title>t</title></head>', '<head/><body>x<title>t</title></body>'),
+            'stray html start tag' => array(
+                $d . '<head><html></head><head></head>x',
+                '<head><html/></head><body>x</body>',
+            ),
+            'body in template' => array(
+                $d . '<template><body></template><body class="c">x',
+                '<template><body/></template><body class="c">x</body>',
+            ),
+        );
+    }
+
+    public function testNoHeadOrBodyIsImpliedInFragments()
+    {
+        $fragment = $this->parseFragment('<body><p>a</p>');
+        $this->assertSame('body', $fragment->firstChild->tagName);
+
+        $fragment = $this->parseFragment('<html>foo');
+        $this->assertSame(0, $fragment->firstChild->childNodes->length);
+    }
+
+    public function testNoBodyIsImpliedInsideAnElement()
+    {
+        $doc = $this->parse('<!DOCTYPE html><body><div><html>foo');
+
+        $this->assertSame(1, $doc->getElementsByTagName('body')->length);
+        $this->assertSame(0, $doc->getElementsByTagName('head')->length);
     }
 
     public function testParseErrors()

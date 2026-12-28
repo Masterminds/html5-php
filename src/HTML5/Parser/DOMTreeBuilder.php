@@ -191,6 +191,11 @@ class DOMTreeBuilder implements EventHandler
 
     private ?\DOMNode $openTagsFrom = null;
 
+    // The <head> and <body> children of <html>, never set when parsing a fragment
+    private ?\DOMElement $headElement = null;
+
+    private ?\DOMElement $bodyElement = null;
+
     public function __construct($isFragment = false, array $options = array())
     {
         $this->options = $options;
@@ -315,6 +320,33 @@ class DOMTreeBuilder implements EventHandler
             $foreign = $this->foreignContent();
         }
 
+        // A document has a single <head> and <body>. Another <body> only adds its missing attributes.
+        if ('body' === $name && $this->bodyElement) {
+            $this->parseError('Unexpected body tag outside of body context.');
+            $missing = array();
+            foreach ($attributes as $aName => $aVal) {
+                if (!$this->bodyElement->hasAttribute((string) $aName)) {
+                    $missing[$aName] = $aVal;
+                }
+            }
+            $this->setAttributes($this->bodyElement, $name, $missing);
+
+            return 0;
+        }
+        if ('head' === $name && ($this->headElement || $this->bodyElement)) {
+            $this->parseError('Unexpected head tag outside of head context.');
+
+            return 0;
+        }
+
+        // After </head>, anything but head content opens the body
+        if (static::IM_AFTER_HEAD === $this->insertMode && $this->isBodyMissing() && !in_array($name, array(
+            'html', 'head', 'body', 'frameset', 'base', 'basefont', 'bgsound', 'link', 'meta',
+            'noframes', 'script', 'style', 'template', 'title',
+        ), true)) {
+            $this->implyBody();
+        }
+
         // SPECIAL TAG HANDLING:
         // Spec says do this, and "don't ask."
         // find the spec where this is defined... looks problematic
@@ -330,33 +362,20 @@ class DOMTreeBuilder implements EventHandler
         // Set insert mode:
         switch ($name) {
             case 'html':
-                $this->insertMode = static::IM_BEFORE_HEAD;
+                // A stray <html> after the head or body must not restart the document
+                if (!$this->headElement && !$this->bodyElement) {
+                    $this->insertMode = static::IM_BEFORE_HEAD;
+                }
                 break;
             case 'head':
                 if ($this->insertMode > static::IM_BEFORE_HEAD) {
                     $this->parseError('Unexpected head tag outside of head context.');
-                    // https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody
-                    // A start tag whose tag name is one of: "caption", "col", "colgroup", "frame", "head", "tbody",
-                    // "td", "tfoot", "th", "thead", "tr"
-                    // Parse error. Ignore the token.
-                    return 0;
                 } else {
                     $this->insertMode = static::IM_IN_HEAD;
                 }
                 break;
             case 'body':
-                if ($this->insertMode >= static::IM_IN_BODY) {
-                    $this->parseError('Unexpected body tag outside of body context.');
-                    // https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody
-                    // A start tag whose tag name is "body"
-                    // Parse error.
-                    // If the second element on the stack of open elements is not a body element, if the stack of open elements has only one node on it, or if there is a template element on the stack of open elements, then ignore the token. (fragment case)
-                    // Otherwise, set the frameset-ok flag to "not ok"; then, for each attribute on the token, check to see if the attribute is already present on the body element (the second element) on the stack of open elements, and if it is not, add the attribute and its corresponding value to that element.
-                    return 0;
-                } else {
-                    $this->insertMode = static::IM_IN_BODY;
-                }
-
+                $this->insertMode = static::IM_IN_BODY;
                 break;
             case 'svg':
                 $this->insertMode = static::IM_IN_SVG;
@@ -369,12 +388,6 @@ class DOMTreeBuilder implements EventHandler
                     $this->insertMode = static::IM_IN_HEAD_NOSCRIPT;
                 }
                 break;
-        }
-
-        // Case when no <body> exists, note section on 'Anything else' below.
-        // https://html.spec.whatwg.org/multipage/parsing.html#the-after-head-insertion-mode
-        if ($this->insertMode === static::IM_AFTER_HEAD && 'head' !== $name && 'body' !== $name) {
-            $this->startTag('body');
         }
 
         // Special case handling for SVG.
@@ -497,40 +510,7 @@ class DOMTreeBuilder implements EventHandler
             $this->pushes[spl_object_id($ele)] = array($pushes, $ele);
         }
 
-        foreach ($attributes as $aName => $aVal) {
-            // xmlns attributes can't be set
-            if ('xmlns' === $aName) {
-                continue;
-            }
-
-            if ($this->insertMode === static::IM_IN_SVG) {
-                $aName = Elements::normalizeSvgAttribute($aName);
-            } elseif ($this->insertMode === static::IM_IN_MATHML) {
-                $aName = Elements::normalizeMathMlAttribute($aName);
-            }
-
-            $aVal = (string) $aVal;
-
-            try {
-                $prefix = ($pos = strpos($aName, ':')) ? substr($aName, 0, $pos) : false;
-
-                if ('xmlns' === $prefix) {
-                    $ele->setAttributeNS(self::NAMESPACE_XMLNS, $aName, $aVal);
-                } elseif (false !== $prefix && isset($this->nsStack[0][$prefix])) {
-                    $ele->setAttributeNS($this->nsStack[0][$prefix], $aName, $aVal);
-                } else {
-                    $ele->setAttribute($aName, $aVal);
-                }
-            } catch (\DOMException $e) {
-                $this->parseError("Illegal attribute name for tag $name. Ignoring: $aName");
-                continue;
-            }
-
-            // This is necessary on a non-DTD schema, like HTML5.
-            if ('id' === $aName) {
-                $ele->setIdAttribute('id', true);
-            }
-        }
+        $this->setAttributes($ele, $name, $attributes);
 
         $parent = $this->current;
         if ($this->frag !== $this->current && $this->rules->hasRules($name)) {
@@ -556,6 +536,14 @@ class DOMTreeBuilder implements EventHandler
         if ($ele->parentNode !== $parent && isset($this->pushes[$cid = spl_object_id($parent)])) {
             array_splice($this->nsStack, $pushes, $this->pushes[$cid][0]);
             unset($this->pushes[$cid]);
+        }
+
+        if ($ele->parentNode && $ele->parentNode === $this->doc->documentElement) {
+            if ('head' === $name) {
+                $this->headElement = $ele;
+            } elseif ('body' === $name) {
+                $this->bodyElement = $ele;
+            }
         }
 
         if ($parent === $this->openTagsFrom && $ele->parentNode !== $parent) {
@@ -651,11 +639,7 @@ class DOMTreeBuilder implements EventHandler
                 }
                 break;
             case 'body':
-                if ($this->insertMode <= static::IM_AFTER_BODY || $this->insertMode >= static::IM_IN_SVG) {
-                    $this->insertMode = static::IM_AFTER_BODY;
-                } else {
-                    $this->parseError('Closing body tag encountered but not in body context.');
-                }
+                $this->insertMode = static::IM_AFTER_BODY;
                 break;
             case 'svg':
             case 'mathml':
@@ -674,15 +658,22 @@ class DOMTreeBuilder implements EventHandler
     public function text($data)
     {
         // https://html.spec.whatwg.org/multipage/parsing.html#the-before-head-insertion-mode
-        if ($this->insertMode < static::IM_IN_HEAD) {
-            // Per '8.2.5.4.3 The "before head" insertion mode' the characters
-            // " \t\n\r\f" should be ignored .
-            $dataTmp = trim($data, " \t\n\r\f");
-            if (!empty($dataTmp)) {
-                $this->startTag('head');
-                $this->endTag('head');
-                $this->startTag('body');
-            } else {
+        $beforeHead = $this->insertMode < static::IM_IN_HEAD;
+        if ($beforeHead || static::IM_AFTER_HEAD === $this->insertMode) {
+            // Whitespace neither opens the body nor, before the head, is kept
+            $rest = ltrim($data, " \t\n\r\f");
+            if ('' !== $rest && $this->isBodyMissing()) {
+                if (!$beforeHead && $rest !== $data) {
+                    $space = substr($data, 0, -strlen($rest));
+                    $this->current->appendChild($this->doc->createTextNode($space));
+                }
+                $this->implyBody();
+                $data = $rest;
+            } elseif ($beforeHead) {
+                if ('' !== $rest) {
+                    $this->parseError('Unexpected text. Ignoring: ' . $rest);
+                }
+
                 return;
             }
         }
@@ -769,6 +760,68 @@ class DOMTreeBuilder implements EventHandler
     protected function quirksTreeResolver($name)
     {
         throw new \Exception('Not implemented.');
+    }
+
+    /**
+     * Whether the content at the insertion point belongs into a <body> which is not there yet.
+     */
+    private function isBodyMissing(): bool
+    {
+        return !$this->frag && !$this->bodyElement
+            && $this->current === ($this->doc->documentElement ?: $this->doc);
+    }
+
+    /**
+     * Open the <body> whose start tag was omitted, and the <head> before it.
+     */
+    private function implyBody(): void
+    {
+        if (!$this->headElement) {
+            if ($this->insertMode > static::IM_BEFORE_HEAD) {
+                $this->insertMode = static::IM_BEFORE_HEAD;
+            }
+            $this->startTag('head');
+            $this->endTag('head');
+        }
+        $this->startTag('body');
+    }
+
+    private function setAttributes(\DOMElement $ele, $name, array $attributes): void
+    {
+        foreach ($attributes as $aName => $aVal) {
+            // xmlns attributes can't be set
+            if ('xmlns' === $aName) {
+                continue;
+            }
+
+            if ($this->insertMode === static::IM_IN_SVG) {
+                $aName = Elements::normalizeSvgAttribute($aName);
+            } elseif ($this->insertMode === static::IM_IN_MATHML) {
+                $aName = Elements::normalizeMathMlAttribute($aName);
+            }
+
+            $aVal = (string) $aVal;
+
+            try {
+                $prefix = ($pos = strpos($aName, ':')) ? substr($aName, 0, $pos) : false;
+
+                if ('xmlns' === $prefix) {
+                    $ele->setAttributeNS(self::NAMESPACE_XMLNS, $aName, $aVal);
+                } elseif (false !== $prefix && isset($this->nsStack[0][$prefix])) {
+                    $ele->setAttributeNS($this->nsStack[0][$prefix], $aName, $aVal);
+                } else {
+                    $ele->setAttribute($aName, $aVal);
+                }
+            } catch (\DOMException $e) {
+                $this->parseError("Illegal attribute name for tag $name. Ignoring: $aName");
+                continue;
+            }
+
+            // This is necessary on a non-DTD schema, like HTML5.
+            if ('id' === $aName) {
+                $ele->setIdAttribute('id', true);
+            }
+        }
     }
 
     /**

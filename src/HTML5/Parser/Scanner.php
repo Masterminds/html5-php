@@ -98,6 +98,31 @@ class Scanner
     }
 
     /**
+     * Find the next occurrence of a sequence. Does not advance the scanner.
+     *
+     * @param string $sequence
+     *
+     * @return int|false The position of the sequence, or false if there is none.
+     */
+    public function find($sequence)
+    {
+        return strpos($this->data, $sequence, $this->char);
+    }
+
+    /**
+     * Get the data between two positions.
+     *
+     * @param int $start
+     * @param int $end
+     *
+     * @return string
+     */
+    public function slice($start, $end)
+    {
+        return (string) substr($this->data, $start, $end - $start);
+    }
+
+    /**
      * Check if the upcoming characters are an end tag for the given tag name.
      *
      * The name must be followed by whitespace, "/" or ">", so "</style >" and

@@ -247,6 +247,54 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
         $this->isAllGood('cdata', 2, $good);
     }
 
+    public function testEmptyCDATASection()
+    {
+        $events = $this->parse('<![CDATA[]]>a');
+        $this->assertEquals(3, $events->depth(), print_r($events, true));
+        $this->assertEventEquals('cdata', '', $events->get(0));
+        $this->assertEventEquals('text', 'a', $events->get(1));
+    }
+
+    public function testUnclosedCDATASectionEndsAtFirstGreaterThan()
+    {
+        $events = $this->parse('<![CDATA[x--><p>');
+        $this->assertEquals(4, $events->depth(), print_r($events, true));
+        $this->assertEventError($events->get(0));
+        $this->assertEventEquals('comment', '<![CDATA[x-->', $events->get(1));
+        $this->assertEventEquals('startTag', 'p', $events->get(2));
+    }
+
+    public function testRepeatedUnclosedCDATASections()
+    {
+        $events = $this->parse('<![CDATA[a><![CDATA[b>');
+        $this->assertEquals(5, $events->depth(), print_r($events, true));
+        $this->assertEventEquals('comment', '<![CDATA[a>', $events->get(1));
+        $this->assertEventEquals('comment', '<![CDATA[b>', $events->get(3));
+    }
+
+    public function testProcessingInstructionData()
+    {
+        $events = $this->parse('<?foo a? > ?>b');
+        $this->assertEquals(3, $events->depth(), print_r($events, true));
+        $this->assertEquals(array('foo', 'a? > '), $events->get(0)['data']);
+        $this->assertEventEquals('text', 'b', $events->get(1));
+    }
+
+    public function testUnclosedProcessingInstruction()
+    {
+        $events = $this->parse("<?foo a?\n>");
+        $this->assertEquals(3, $events->depth(), print_r($events, true));
+        $this->assertEventError($events->get(0));
+        $this->assertEquals(array('foo', "a?\n>"), $events->get(1)['data']);
+    }
+
+    public function testProcessingInstructionDataStartingWithZero()
+    {
+        $events = $this->parse('<?foo 0?>');
+        $this->assertEquals(2, $events->depth(), print_r($events, true));
+        $this->assertEquals(array('foo', '0'), $events->get(0)['data']);
+    }
+
     public function testDoctype()
     {
         $good = array(

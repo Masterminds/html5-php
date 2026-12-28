@@ -43,6 +43,8 @@ class Tokenizer
     protected $textMode = 0; // TEXTMODE_NORMAL;
     protected $untilTag = null;
 
+    private $noCdataEnd = false;
+
     const CONFORMANT_XML = 'xml';
     const CONFORMANT_HTML = 'html';
     protected $mode = self::CONFORMANT_HTML;
@@ -918,7 +920,6 @@ class Tokenizer
      */
     protected function cdataSection()
     {
-        $cdata = '';
         $this->scanner->consume();
 
         $chars = $this->scanner->charsWhile('CDAT');
@@ -928,20 +929,24 @@ class Tokenizer
             return $this->bogusComment('<![' . $chars);
         }
 
-        $tok = $this->scanner->next();
-        do {
-            if (false === $tok) {
-                $this->parseError('Unexpected EOF inside CDATA.');
-                $this->bogusComment('<![CDATA[' . $cdata);
+        // Consume [
+        $this->scanner->consume();
 
-                return true;
-            }
-            $cdata .= $tok;
-            $tok = $this->scanner->next();
-        } while (!$this->scanner->sequenceMatches(']]>'));
+        $start = $this->scanner->position();
+        $end = $this->noCdataEnd ? false : $this->scanner->find(']]>');
+        if (false === $end) {
+            // Remember it, so repeated unclosed sections don't search again.
+            $this->noCdataEnd = true;
+            $this->parseError('Unexpected EOF inside CDATA.');
 
-        // Consume ]]>
-        $this->scanner->consume(3);
+            // Like other bogus comments, this one ends at the first ">".
+            return $this->bogusComment('<![CDATA[');
+        }
+
+        $cdata = $this->scanner->slice($start, $end);
+
+        // Consume the data and ]]>
+        $this->scanner->consume($end - $start + 3);
 
         $this->events->cdata($cdata);
 
@@ -973,28 +978,28 @@ class Tokenizer
         $white = $this->scanner->whitespace();
 
         // If not a PI, send to bogusComment.
-        if (0 == strlen($procName) || 0 == $white || false == $this->scanner->current()) {
+        if (0 == strlen($procName) || 0 == $white || false === $this->scanner->current()) {
             $this->parseError("Expected processing instruction name, got $tok");
             $this->bogusComment('<?' . $tok . $procName);
 
             return true;
         }
 
-        $data = '';
-        // As long as it's not the case that the next two chars are ? and >.
-        while (!('?' == $this->scanner->current() && '>' == $this->scanner->peek())) {
-            $data .= $this->scanner->current();
+        $start = $this->scanner->position();
+        $end = $this->scanner->find('?>');
+        if (false === $end) {
+            // Read up to the end first, so the error points there.
+            $data = $this->scanner->remainingChars();
+            $this->parseError('Unexpected EOF in processing instruction.');
+            $this->events->processingInstruction($procName, $data);
 
-            $tok = $this->scanner->next();
-            if (false === $tok) {
-                $this->parseError('Unexpected EOF in processing instruction.');
-                $this->events->processingInstruction($procName, $data);
-
-                return true;
-            }
+            return true;
         }
 
-        $this->scanner->consume(2); // Consume the closing tag
+        $data = $this->scanner->slice($start, $end);
+
+        // Consume the data and the closing tag
+        $this->scanner->consume($end - $start + 2);
         $this->events->processingInstruction($procName, $data);
 
         return true;

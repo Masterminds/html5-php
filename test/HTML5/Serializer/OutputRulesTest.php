@@ -793,6 +793,60 @@ class OutputRulesTest extends \Masterminds\HTML5\Tests\TestCase
         $noscript = $dom->getElementsByTagName('noscript')->item(0);
         $noscript->appendChild($dom->createProcessingInstruction('x', '</noscript><img>'));
 
-        $this->assertStringContainsString('<noscript><?x <\/noscript><img>?></noscript>', $this->html5->saveHTML($dom));
+        $this->assertStringContainsString('<noscript><?x <\/noscript&gt;<img&gt;?></noscript>', $this->html5->saveHTML($dom));
+        $this->assertStringContainsString('<noscript><?x <\/noscript><img>?></noscript>', $this->html5->saveHTML($dom, array('raw_processing_instructions' => true)));
+    }
+
+    /**
+     * Browsers read a processing instruction as a comment which ends at the first ">".
+     *
+     * @dataProvider processingInstructionProvider
+     */
+    public function testProcessingInstructionEndsWhereBrowsersEndIt($html, $expected)
+    {
+        $dom = $this->html5->loadHTMLFragment($html);
+
+        $this->assertSame($expected, $this->html5->saveHTML($dom));
+    }
+
+    public static function processingInstructionProvider()
+    {
+        return array(
+            'without ">"' => array('<?foo a < b ?>', '<?foo a < b ?>'),
+            'markup' => array('<?a ><p>t</p>?>', '<?a &gt;<p&gt;t</p&gt;?>'),
+            'php' => array('<?php echo $a->b ?>', '<?php echo $a-&gt;b ?>'),
+            'unclosed' => array('<?a ><p>', '<?a &gt;<p&gt;?>'),
+            'svg' => array('<svg><?a ><p></p>?></svg>', '<svg><?a &gt;<p&gt;</p&gt;?></svg>'),
+            'math' => array('<math><mi><?a ><p>?></mi></math>', '<math><mi><?a &gt;<p&gt;?></mi></math>'),
+        );
+    }
+
+    public function testRawProcessingInstructionsOption()
+    {
+        $html = '<?php echo $a->b ?>';
+        $options = array('raw_processing_instructions' => true);
+
+        $this->assertSame($html, $this->html5->saveHTML($this->html5->loadHTMLFragment($html), $options));
+
+        $html5 = $this->getInstance($options);
+        $this->assertSame($html, $html5->saveHTML($html5->loadHTMLFragment($html)));
+    }
+
+    /**
+     * @dataProvider textElementProvider
+     */
+    public function testProcessingInstructionCannotCloseTextElement($name)
+    {
+        $dom = $this->html5->loadHTML('<!DOCTYPE html><html><body></body></html>');
+        $element = $dom->createElement($name);
+        $pi = $element->appendChild($dom->createProcessingInstruction('x', '</' . $name . ' a="'));
+
+        $expected = '<?x &lt;/' . $name . ' a="?>';
+        $this->assertSame($expected, $this->html5->saveHTML($pi));
+    }
+
+    public static function textElementProvider()
+    {
+        return array(array('title'), array('textarea'), array('TEXTAREA'), array('script'), array('style'));
     }
 }

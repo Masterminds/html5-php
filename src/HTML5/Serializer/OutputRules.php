@@ -52,6 +52,11 @@ class OutputRules implements RulesInterface
 
     protected $encode = false;
 
+    /**
+     * Whether processing instructions are written unchanged.
+     */
+    private $rawProcessingInstructions = false;
+
     protected $out;
 
     protected $outputMode;
@@ -159,6 +164,10 @@ class OutputRules implements RulesInterface
     {
         if (isset($options['encode_entities'])) {
             $this->encode = $options['encode_entities'];
+        }
+
+        if (isset($options['raw_processing_instructions'])) {
+            $this->rawProcessingInstructions = $options['raw_processing_instructions'];
         }
 
         $this->outputMode = static::IM_IN_HTML;
@@ -392,10 +401,27 @@ class OutputRules implements RulesInterface
 
     public function processorInstruction($ele)
     {
+        $data = $ele->data;
+
+        // HTML has no processing instructions: browsers read one as a comment which ends at the first ">",
+        // so the only one written has to be the closing one. The target is an XML name, it cannot have any.
+        if (!$this->rawProcessingInstructions) {
+            $data = str_replace('>', '&gt;', $data);
+
+            // In these elements it is read as text instead, which must not contain an end tag.
+            $parent = $ele->parentNode;
+            if ($parent instanceof \DOMElement && $this->isHtmlContent($parent)) {
+                $name = strtolower($parent->localName);
+                if (Elements::isA($name, Elements::TEXT_RAW) || Elements::isA($name, Elements::TEXT_RCDATA)) {
+                    $data = str_replace('<', '&lt;', $data);
+                }
+            }
+        }
+
         $this->wr('<?')
             ->wr($ele->target)
             ->wr(' ')
-            ->wr($this->keepInNoscript($ele->data))
+            ->wr($this->keepInNoscript($data))
             ->wr('?>');
     }
 

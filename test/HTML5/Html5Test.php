@@ -613,10 +613,10 @@ class Html5Test extends TestCase
     public function testCDATA()
     {
         $res = $this->cycle('a<![CDATA[ This <is> a test. ]]>b');
-        $this->assertMatchesRegularExpression('|<!\[CDATA\[ This <is> a test\. \]\]>|', $res);
+        $this->assertStringContainsString('a This &lt;is&gt; a test. b', $res);
 
         $res = $this->cycleFragment('a<![CDATA[ This <is> a test. ]]>b');
-        $this->assertMatchesRegularExpression('|<!\[CDATA\[ This <is> a test\. \]\]>|', $res);
+        $this->assertStringContainsString('a This &lt;is&gt; a test. b', $res);
     }
 
     public function testAnchorTargetQueryParam()

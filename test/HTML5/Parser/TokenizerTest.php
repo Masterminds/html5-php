@@ -288,6 +288,13 @@ class TokenizerTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertEquals(array('foo', "a?\n>"), $events->get(1)['data']);
     }
 
+    public function testProcessingInstructionDataStartingWithZero()
+    {
+        $events = $this->parse('<?foo 0?>');
+        $this->assertEquals(2, $events->depth(), print_r($events, true));
+        $this->assertEquals(array('foo', '0'), $events->get(0)['data']);
+    }
+
     public function testDoctype()
     {
         $good = array(

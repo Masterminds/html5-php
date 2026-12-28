@@ -118,6 +118,11 @@ The following options are supported:
 * `encode_entities` (boolean): Indicates that the serializer should aggressively
   encode characters as entities. Without this, it only encodes the bare
   minimum.
+* `raw_processing_instructions` (boolean): Indicates that the serializer should
+  write processing instructions unchanged. Browsers have no processing
+  instructions and end them at the first `>`, so by default `>` is written as
+  `&gt;` in them. Enable this only for trusted documents, for example to keep
+  `<?php echo $user->name ?>` as it is.
 * `disable_html_ns` (boolean): Prevents the parser from automatically
   assigning the HTML5 namespace to the DOM document. This is for
   non-namespace aware DOM tools.
@@ -208,7 +213,8 @@ issues known issues that are not presently on the roadmap:
   instructions. We do. Since this is a server-side library, we think
   this is useful. And that means, dear reader, that in some cases you
   can parse the HTML from a mixed PHP/HTML document. This, however,
-  is an incidental feature, not a core feature.
+  is an incidental feature, not a core feature. To write such a document back
+  with its PHP code unchanged, use the `raw_processing_instructions` option.
 - HTML manifests: Unsupported.
 - PLAINTEXT: Unsupported.
 - Adoption Agency Algorithm: Not yet implemented. (8.2.5.4.7)

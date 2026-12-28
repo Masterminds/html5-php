@@ -126,6 +126,13 @@ The following options are supported:
 * `disable_html_ns` (boolean): Prevents the parser from automatically
   assigning the HTML5 namespace to the DOM document. This is for
   non-namespace aware DOM tools.
+* `max_nesting_depth` (integer): How deeply the parser may nest elements,
+  512 by default. At the limit the current element is closed before the next
+  one is opened. Parsing very deep documents takes time quadratic in their
+  depth, so only raise or disable (`0`) it for trusted input.
+* `throw_on_max_nesting_depth` (boolean): Stop parsing with an
+  `\OverflowException` when an element would be nested deeper than
+  `max_nesting_depth`. Disabled by default.
 * `target_document` (\DOMDocument): A DOM document that will be used as the
   destination for the parsed nodes.
 * `implicit_namespaces` (array): An assoc array of namespaces that should be

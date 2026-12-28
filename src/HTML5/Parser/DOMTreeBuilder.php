@@ -79,6 +79,14 @@ class DOMTreeBuilder implements EventHandler
         'xlink' => self::NAMESPACE_XLINK,
     );
 
+    // How deeply elements may be nested, 0 for no limit
+    private int $maxDepth;
+
+    // The last element whose depth was measured, so it is not walked up to the root every time
+    private ?\DOMNode $measured = null;
+
+    private int $measuredDepth = 0;
+
     /**
      * Holds a stack of currently active namespaces.
      *
@@ -214,6 +222,10 @@ class DOMTreeBuilder implements EventHandler
         }
 
         $this->errors = array();
+
+        // The <html> and <body> elements and their content need three levels
+        $maxDepth = (int) ($options['max_nesting_depth'] ?? 512);
+        $this->maxDepth = $maxDepth > 0 ? max(3, $maxDepth) : 0;
 
         $this->current = $this->doc; // ->documentElement;
 
@@ -418,6 +430,12 @@ class DOMTreeBuilder implements EventHandler
             }
         }
 
+        // At the maximum depth, close elements so the new one does not nest any deeper
+        $throwOnMaxDepth = !empty($this->options['throw_on_max_nesting_depth']);
+        while (!$throwOnMaxDepth && $this->maxDepth && $this->depth() >= $this->maxDepth) {
+            $this->closeCurrent();
+        }
+
         $pushes = 0;
         // The autoclosing above may have left the SVG or MathML content
         $foreign = $this->foreignContent();
@@ -538,6 +556,11 @@ class DOMTreeBuilder implements EventHandler
             if (null === $foreign && Elements::isHtml5Element($name)) {
                 $selfClosing = false;
             }
+        }
+
+        // Checked once the element is in place, as it may have closed its parent. A void one is not $current
+        if ($throwOnMaxDepth && $this->maxDepth && $this->depth() + ($ele === $this->current ? 0 : 1) > $this->maxDepth) {
+            throw new \OverflowException('Maximum nesting depth of ' . $this->maxDepth . ' exceeded');
         }
 
         // TreeBuildingRules may have closed $parent, its namespaces sit below the ones of $ele
@@ -959,6 +982,41 @@ class DOMTreeBuilder implements EventHandler
         $this->openTagsFrom = null;
 
         return false;
+    }
+
+    /**
+     * The number of open elements.
+     */
+    private function depth(): int
+    {
+        $node = $this->current;
+        if ($node !== $this->measured) {
+            if ($this->measured && $node->parentNode === $this->measured) {
+                ++$this->measuredDepth;
+            } elseif ($this->measured && $this->measured->parentNode === $node) {
+                --$this->measuredDepth;
+            } else {
+                $this->measuredDepth = 0;
+                for ($up = $node; $up instanceof \DOMElement; $up = $up->parentNode) {
+                    ++$this->measuredDepth;
+                }
+            }
+            $this->measured = $node;
+        }
+
+        return $this->measuredDepth;
+    }
+
+    private function closeCurrent(): void
+    {
+        $node = $this->current;
+        $this->popNamespaces($node);
+        // Keep the counts of autoclose() right
+        if ($this->openTagsFrom === $node) {
+            $this->forgetOpenTag($node->tagName);
+            $this->openTagsFrom = $node->parentNode;
+        }
+        $this->current = $node->parentNode;
     }
 
     private function rememberOpenTag(string $name): void

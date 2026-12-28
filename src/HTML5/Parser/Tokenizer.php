@@ -297,8 +297,10 @@ class Tokenizer
                 $txt .= $this->decodeCharacterReference();
                 $tok = $this->scanner->current();
             } else {
-                $txt .= $tok;
-                $tok = $this->scanner->next();
+                // Only "<" and "&" are special here, so read up to the next one at once.
+                $this->scanner->consume();
+                $txt .= $tok . $this->scanner->charsUntil('<&');
+                $tok = $this->scanner->current();
             }
         }
         $len = strlen($sequence);
@@ -424,7 +426,9 @@ class Tokenizer
 
         do {
             $this->scanner->whitespace();
-            $this->simpleAttributes($attributes);
+            if ('>' !== $this->scanner->current()) {
+                $this->simpleAttributes($attributes);
+            }
             $this->attribute($attributes);
         } while (!$this->isTagEnd($selfClose));
 
@@ -446,11 +450,14 @@ class Tokenizer
      * This is a shortcut to speed up parsing. It stops at the first attribute written in any
      * other way, which is left to attribute().
      *
+     * The pattern needs NO_START_OPT: without it, PCRE's JIT first searches the following
+     * kilobytes for the mandatory '"', even when the name does not match.
+     *
      * @param string[] $attributes
      */
     private function simpleAttributes(array &$attributes)
     {
-        while (null !== $match = $this->scanner->matchPattern('/\G([a-zA-Z][a-zA-Z0-9_:-]*+)="([^"&\0]*+)"[ \n\t\f]*+/')) {
+        while (null !== $match = $this->scanner->matchPattern('/(*NO_START_OPT)\G([a-zA-Z][a-zA-Z0-9_:-]*+)="([^"&\0]*+)"[ \n\t\f]*+/')) {
             $name = strtolower($match[1]);
             // The first one wins, also when it has no value.
             if (!array_key_exists($name, $attributes)) {
@@ -732,8 +739,10 @@ class Tokenizer
             $tok = UTF8Utils::FFFD;
         }
         while (!$this->isCommentEnd()) {
-            $comment .= $tok;
-            $tok = $this->scanner->next();
+            // Only a "-" can start the end of the comment, so read up to the next one at once.
+            $this->scanner->consume();
+            $comment .= $tok . $this->scanner->charsUntil('-');
+            $tok = $this->scanner->current();
         }
 
         // At the end of the input, a "-", "--" or "--!" that could have started "-->" is not part of the comment.

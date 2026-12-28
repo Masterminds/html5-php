@@ -351,6 +351,14 @@ class DOMTreeBuilder implements EventHandler
             return 0;
         }
 
+        // Anything but head content closes a <head> whose end tag was omitted
+        if ($this->isInHead() && !in_array($name, array(
+            'html', 'base', 'basefont', 'bgsound', 'link', 'meta', 'noframes', 'noscript',
+            'script', 'style', 'template', 'title',
+        ), true)) {
+            $this->endTag('head');
+        }
+
         // After </head>, anything but head content opens the body
         if (static::IM_AFTER_HEAD === $this->insertMode && $this->isBodyMissing() && !in_array($name, array(
             'html', 'head', 'body', 'frameset', 'base', 'basefont', 'bgsound', 'link', 'meta',
@@ -668,6 +676,14 @@ class DOMTreeBuilder implements EventHandler
             case 'mathml':
                 $this->insertMode = static::IM_IN_BODY;
                 break;
+            case 'template':
+                // The template contents may have changed the insert mode
+                if ($this->isInHead()) {
+                    $this->insertMode = static::IM_IN_HEAD;
+                } elseif ($this->headElement && $this->isBodyMissing()) {
+                    $this->insertMode = static::IM_AFTER_HEAD;
+                }
+                break;
         }
     }
 
@@ -680,6 +696,19 @@ class DOMTreeBuilder implements EventHandler
 
     public function text($data)
     {
+        // Text closes a <head> whose end tag was omitted, the whitespace before it stays in there
+        if ($this->isInHead()) {
+            $rest = ltrim($data, " \t\n\r\f");
+            if ('' !== $rest) {
+                if ($rest !== $data) {
+                    $space = substr($data, 0, -strlen($rest));
+                    $this->current->appendChild($this->doc->createTextNode($space));
+                }
+                $this->endTag('head');
+                $data = $rest;
+            }
+        }
+
         // https://html.spec.whatwg.org/multipage/parsing.html#the-before-head-insertion-mode
         $beforeHead = $this->insertMode < static::IM_IN_HEAD;
         if ($beforeHead || static::IM_AFTER_HEAD === $this->insertMode) {
@@ -783,6 +812,14 @@ class DOMTreeBuilder implements EventHandler
     protected function quirksTreeResolver($name)
     {
         throw new \Exception('Not implemented.');
+    }
+
+    /**
+     * Whether the insertion point is directly inside the <head> of the document.
+     */
+    private function isInHead(): bool
+    {
+        return null !== $this->headElement && $this->current === $this->headElement;
     }
 
     /**

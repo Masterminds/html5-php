@@ -612,6 +612,42 @@ class DOMTreeBuilderTest extends \Masterminds\HTML5\Tests\TestCase
                 $d . '<template><body></template><body class="c">x',
                 '<template><body/></template><body class="c">x</body>',
             ),
+            'body in unclosed head' => array(
+                $d . '<head><title>t</title><body class="c"><p>a</p></body>',
+                '<head><title>t</title></head><body class="c"><p>a</p></body>',
+            ),
+            'element in unclosed head' => array(
+                $d . '<head><meta a="1"><p>a</p><title>t</title>',
+                '<head><meta a="1"/></head><body><p>a</p><title>t</title></body>',
+            ),
+            'text in unclosed head' => array(
+                $d . '<head> <title>t</title> Foo<br>',
+                '<head> <title>t</title> </head><body>Foo<br/></body>',
+            ),
+            'element after svg in template in unclosed head' => array(
+                $d . '<head><template><svg></svg></template><p>x</p>',
+                '<head><template><svg xmlns="http://www.w3.org/2000/svg"/></template></head><body><p>x</p></body>',
+            ),
+            'element after body in template in unclosed head' => array(
+                $d . '<head><template><body></template><p>x</p>',
+                '<head><template><body/></template></head><body><p>x</p></body>',
+            ),
+            'text after math in template in unclosed head' => array(
+                $d . '<head><template><math></math></template>text',
+                '<head><template><math xmlns="http://www.w3.org/1998/Math/MathML"/></template></head><body>text</body>',
+            ),
+            'element after svg in template in closed head' => array(
+                $d . '<head><template><svg></svg></template></head><p>x</p>',
+                '<head><template><svg xmlns="http://www.w3.org/2000/svg"/></template></head><body><p>x</p></body>',
+            ),
+            'element after math in template after head' => array(
+                $d . '<head></head><template><math></math></template><p>x</p>',
+                '<head/><template><math xmlns="http://www.w3.org/1998/Math/MathML"/></template><body><p>x</p></body>',
+            ),
+            'head content in unclosed head' => array(
+                $d . '<head><noscript><link a="1"></noscript><style>a</style><template><p>b</p></template><script>1</script>',
+                '<head><noscript><link a="1"/></noscript><style>a</style><template><p>b</p></template><script>1</script></head>',
+            ),
         );
     }
 

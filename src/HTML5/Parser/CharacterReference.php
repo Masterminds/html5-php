@@ -11,6 +11,11 @@ use Masterminds\HTML5\Entities;
  */
 class CharacterReference
 {
+    /**
+     * Length of the longest named character reference (CounterClockwiseContourIntegral).
+     */
+    const MAX_NAME_LENGTH = 31;
+
     protected static $numeric_mask = array(
         0x0,
         0x10FFFF,

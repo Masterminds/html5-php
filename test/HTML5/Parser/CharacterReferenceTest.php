@@ -21,6 +21,14 @@ class CharacterReferenceTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertNull(CharacterReference::lookupName('StinkyCheese'));
     }
 
+    public function testMaxNameLength()
+    {
+        $entities = new \ReflectionClass('Masterminds\HTML5\Entities');
+        $statics = $entities->getStaticProperties();
+
+        $this->assertSame(CharacterReference::MAX_NAME_LENGTH, max(array_map('strlen', array_keys($statics['byName']))));
+    }
+
     public function testIsLegacyName()
     {
         // names the WHATWG standard defines without a trailing semicolon

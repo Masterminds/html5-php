@@ -193,6 +193,25 @@ class DOMTreeBuilderTest extends \Masterminds\HTML5\Tests\TestCase
         $this->assertSame('x©=1', $fragment->textContent);
     }
 
+    public function testNumericCharacterReferenceWithoutDigitsStaysLiteral()
+    {
+        foreach (array('&#', '&#a', '&# 1', '&#-1', '&#;', '&#x', '&#xg', '&#x;') as $input) {
+            $fragment = $this->parseFragment($input);
+            $this->assertSame($input, $fragment->textContent);
+
+            $fragment = $this->parseFragment('<a href="' . $input . '">y</a>');
+            $this->assertSame($input, $fragment->firstChild->getAttribute('href'));
+        }
+    }
+
+    public function testHexadecimalZeroCharacterReference()
+    {
+        foreach (array('&#x0;', '&#x0', '&#0;', '&#0') as $input) {
+            $fragment = $this->parseFragment($input);
+            $this->assertSame("\xEF\xBF\xBD", $fragment->textContent);
+        }
+    }
+
     public function testStrangeCapitalization()
     {
         $html = '<!doctype html>

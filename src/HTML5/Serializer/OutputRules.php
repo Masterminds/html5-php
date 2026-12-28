@@ -520,8 +520,19 @@ class OutputRules implements RulesInterface
     protected function nonBooleanAttribute(\DOMAttr $attr)
     {
         $ele = $attr->ownerElement;
+        $namespace = $ele->namespaceURI;
+        // Without a namespace (see the disable_html_ns option), go by what the element is written as.
+        if (!$namespace) {
+            if (static::IM_IN_SVG === $this->outputMode) {
+                $namespace = static::NAMESPACE_SVG;
+            } elseif (static::IM_IN_MATHML === $this->outputMode) {
+                $namespace = static::NAMESPACE_MATHML;
+            } else {
+                $namespace = static::NAMESPACE_HTML;
+            }
+        }
         foreach ($this->nonBooleanAttributes as $rule) {
-            if (isset($rule['nodeNamespace']) && $rule['nodeNamespace'] !== $ele->namespaceURI) {
+            if (isset($rule['nodeNamespace']) && $rule['nodeNamespace'] !== $namespace) {
                 continue;
             }
             if (isset($rule['attNamespace']) && $rule['attNamespace'] !== $attr->namespaceURI) {

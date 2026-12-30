@@ -894,6 +894,42 @@ class OutputRulesTest extends \Masterminds\HTML5\Tests\TestCase
     }
 
     /**
+     * Raw text ends at the first end tag with the element's name, so data
+     * set through the DOM must not be written out with one in it.
+     *
+     * @dataProvider rawTextElementProvider
+     */
+    public function testRawTextCannotBeClosedByItsData($name)
+    {
+        $dom = $this->html5->loadHTML('<!DOCTYPE html><html><body></body></html>');
+        $body = $dom->getElementsByTagName('body')->item(0);
+        $element = $body->appendChild($dom->createElement($name));
+        $element->appendChild($dom->createTextNode('a</' . strtoupper($name) . '><img src=x>b'));
+
+        $contents = $this->html5->saveHTML($body);
+        $this->assertSame(
+            '<body><' . $name . '>a<\\/' . strtoupper($name) . '><img src=x>b</' . $name . '></body>',
+            $contents
+        );
+
+        $this->assertSame(
+            'a<\\/' . strtoupper($name) . '><img src=x>b',
+            $this->html5->saveHTML($element->firstChild)
+        );
+
+        $reparsed = $this->html5->loadHTML('<!DOCTYPE html><html>' . $contents . '</html>');
+        $this->assertSame(0, $reparsed->getElementsByTagName('img')->length);
+    }
+
+    public static function rawTextElementProvider()
+    {
+        return array(
+            array('script'), array('style'), array('xmp'),
+            array('iframe'), array('noembed'), array('noframes'),
+        );
+    }
+
+    /**
      * Browsers read a processing instruction as a comment which ends at the first ">".
      *
      * @dataProvider processingInstructionProvider

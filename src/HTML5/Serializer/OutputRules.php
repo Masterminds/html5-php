@@ -247,7 +247,7 @@ class OutputRules implements RulesInterface
         if (Elements::isA($name, Elements::TEXT_RAW) && $this->isHtmlContent($ele)) {
             foreach ($ele->childNodes as $child) {
                 if ($child instanceof \DOMCharacterData) {
-                    $this->wr($this->keepInNoscript($child->data));
+                    $this->wr($this->keepInRawText($child->data, $name));
                 } elseif ($child instanceof \DOMElement) {
                     $this->element($child);
                 }
@@ -355,7 +355,7 @@ class OutputRules implements RulesInterface
     public function text($ele)
     {
         if (isset($ele->parentNode) && isset($ele->parentNode->tagName) && Elements::isA($ele->parentNode->localName, Elements::TEXT_RAW) && $this->isHtmlContent($ele->parentNode)) {
-            $this->wr($this->keepInNoscript($ele->data));
+            $this->wr($this->keepInRawText($ele->data, $ele->parentNode->localName));
 
             return;
         }
@@ -614,6 +614,19 @@ class OutputRules implements RulesInterface
         if ($this->outputMode == static::IM_IN_HTML || $ele->hasChildNodes()) {
             $this->wr('</')->wr($this->traverser->isLocalElement($ele) ? $ele->localName : $ele->tagName)->wr('>');
         }
+    }
+
+    /**
+     * Stop raw text from closing the element it belongs to.
+     *
+     * A browser ends raw text at the first end tag with the element's name,
+     * so data set through the DOM must not be written out with one in it.
+     */
+    private function keepInRawText(string $data, string $name): string
+    {
+        return $this->keepInNoscript(
+            preg_replace('~</(?=' . preg_quote($name, '~') . ')~i', '<\\/', $data)
+        );
     }
 
     /**

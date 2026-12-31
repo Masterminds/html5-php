@@ -145,6 +145,7 @@ create more customized HTML5 tools:
 
 - A SAX-like event-based parser that you can hook into for special kinds
 of parsing.
+  [See the event handler example](src/HTML5/Parser/README.md#counting-links-with-an-event-handler).
 - A flexible error-reporting mechanism that can be tuned to document
 syntax checking.
 - A DOM implementation that uses PHP's built-in DOM library.
@@ -157,11 +158,11 @@ is well-documented.
 The parser is designed as follows:
 
 - The `Scanner` handles scanning on behalf of the parser.
-- The `Tokenizer` requests data off of the scanner, parses it, clasifies
+- The `Tokenizer` requests data off of the scanner, parses it, classifies
 it, and sends it to an `EventHandler`. It is a *recursive descent parser.*
 - The `EventHandler` receives notifications and data for each specific
 semantic event that occurs during tokenization.
-- The `DOMBuilder` is an `EventHandler` that listens for tokenizing
+- The `DOMTreeBuilder` is an `EventHandler` that listens for tokenizing
 events and builds a document tree (`DOMDocument`) based on the events.
 
 ### Serializer Design
